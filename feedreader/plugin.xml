@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<e107Plugin name="Feed Reader" lan="LAN_PLUGIN_FEEDREADER_NAME" version="1.0.0" date="2026-12-05" compatibility="2.0" installRequired="true">
+	<author name="alex" url="https://e107.org" email="noreply@e107.org" />
+	<description lan="LAN_PLUGIN_FEEDREADER_DESCRIPTION">This plugin will retrieve rss feeds from other websites and display them in a three pane reader.</description>
+	<category>content</category>
+	<copyright>Copyright alex, Licensed under GPL (http://www.gnu.org/licenses/gpl.txt)</copyright>
+	<adminLinks>
+		<link url='admin_config.php' description='Configure Feed Reader' icon='images/feedreader_32.png' iconSmall='images/feedreader_16.png' primary='true' >Configure Feed Reader</link>
+	</adminLinks>
+	<siteLinks>
+		<link url="{e_PLUGIN}feedreader/feedreader.php" sef="index" >LAN_PLUGIN_FEEDREADER_NAME</link>
+	</siteLinks>
+</e107Plugin>
