@@ -31,7 +31,7 @@ return [
     'FRLF_24' => "geleden",
     'FRLF_26' => "artikelen",
     'FRLF_27' => "bronnen",
-    'FRLF_30' => "Laatst bijgewerkt: ",
+    'FRLF_30' => "Bijgewerkt: ",
     'FRLF_31' => "Open in de reader",
     'FRLF_32' => "Feeds",
     'FRLF_33' => "Kies feed",

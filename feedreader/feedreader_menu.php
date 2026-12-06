@@ -146,14 +146,14 @@ foreach($feedReader->feedList as $frID => $feed)
 		$foot .= "<a href='".htmlspecialchars($readerUrl, ENT_QUOTES, 'UTF-8')."'>".FRLF_31."</a>";
 	}
 
-	$text .= "<div style='text-align:center'>"
-		. ($feedImage !== '' ? "<img src='".htmlspecialchars($feedImage, ENT_QUOTES, 'UTF-8')."' alt='' style='max-width:100%' /><br />" : '')
-		. "<b><a href='".$tp->toUrlAttribute($channelLink)."' rel='external'>".$channelTitle."</a></b></div>"
+	$text .= "<div style='text-align:left'>"
+		. ($feedImage !== '' ? "<div class='row d-flex align-items-center mb-2'> <div class='col-2'><img src='".htmlspecialchars($feedImage, ENT_QUOTES, 'UTF-8')."' alt='' style='' /><br /></div>" : '')
+		. "<div class='col-10'><b><a href='".$tp->toUrlAttribute($channelLink)."' rel='external'>".$channelTitle."</a></b></div></div>"
 		. "<table class='feedreader_menu_table' style='width:100%'>".$rows."</table>";
 
 	if ($foot !== '')
 	{
-		$text .= "<div style='text-align:center'><hr /><span class='smalltext'>".$foot."</span></div>";
+		$text .= "<div class='mb-3' style='text-align:center'><hr /><span class='smalltext small'>".$foot."</span><hr /></div>";
 	}
 }
 

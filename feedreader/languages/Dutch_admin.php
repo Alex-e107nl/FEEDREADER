@@ -14,7 +14,7 @@ return [
     'FRLA_20' => "Alleen in de reader",
     'FRLA_21' => "Zowel in het menu als in de reader",
     'FRLA_45' => "Aantal in menu",
-    'FRLA_46' => "Aantal in de pagina",
+    'FRLA_46' => "Aantal op pagina",
     'FRLA_43' => "Feed Reader help",
     'FRLA_48' => "Kon de ruwe data niet in de database opslaan.",
     'FRLA_42' => "[h=4]Feed titel[/h]
