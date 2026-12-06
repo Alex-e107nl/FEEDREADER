@@ -31,4 +31,9 @@ return [
     'FRLF_24' => "ago",
     'FRLF_26' => "articles",
     'FRLF_27' => "sources",
+    'FRLF_30' => "Last updated: ",
+    'FRLF_31' => "Open in reader",
+    'FRLF_32' => "Feeds",
+    'FRLF_33' => "Select feed",
+    'FRLF_34' => "All feeds",
 ];

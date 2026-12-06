@@ -89,8 +89,11 @@ $strings = array(
 
 $data['strings'] = $strings;
 
-/* Preselect a feed if the page was opened from the menu (?feed=ID) */
+/* Preselect a feed and/or item if the page was opened from the menu
+ * (?feed=ID&item=<id>). Item ids are hex md5 hashes, strip anything else. */
 $data['preselect'] = isset($_GET['feed']) ? (int) $_GET['feed'] : null;
+$preselectItem = preg_replace('/[^a-f0-9]/', '', varset($_GET['item'], ''));
+$data['preselectItem'] = ($preselectItem !== '') ? $preselectItem : null;
 
 $json = json_encode($data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE);
 
@@ -102,6 +105,8 @@ if (file_exists($cssFile))
 }
 
 require_once(HEADERF);
+
+ob_start();
 ?>
 
 <div class="fr-app" id="frApp" data-view="list">
@@ -158,4 +163,9 @@ require_once(HEADERF);
 <!-- Reader app -->
 <script src="<?php echo $frJsUrl; ?>" defer></script>
 
-<?php require_once(FOOTERF); ?>
+<?php
+/* One tablerender call (the newsfeed pattern): the theme uses its caption
+ * for the page heading + breadcrumb, and renders the content as-is. */
+e107::getRender()->tablerender(LAN_PLUGIN_FEEDREADER_NAME, ob_get_clean());
+
+require_once(FOOTERF);

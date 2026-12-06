@@ -314,9 +314,19 @@ class feedreaderClass
 			$color = $this->palette[$idx % count($this->palette)];
 			$idx++;
 
-			$feedTitle = varset($rss['channel']['title'], $feed['feedreader_name']);
-			$feedDesc  = varset($rss['channel']['description'], $feed['feedreader_description']);
-			$feedLink  = varset($rss['channel']['link'], $feed['feedreader_url']);
+			$channel = varset($rss['channel'], array());
+
+			// varset() takes its first argument BY REFERENCE: a "?? ''" expression
+			// cannot be passed by reference (fatal in PHP 8), and a plain
+			// $channel['key'] would warn when the key is missing.
+			// null (not '') so varset() applies its default when the key is missing.
+			$chanTitle = isset($channel['title']) ? $channel['title'] : null;
+			$chanDesc  = isset($channel['description']) ? $channel['description'] : null;
+			$chanLink  = isset($channel['link']) ? $channel['link'] : null;
+
+			$feedTitle = html_entity_decode(varset($chanTitle, $feed['feedreader_name']), ENT_QUOTES, 'UTF-8');
+			$feedDesc  = html_entity_decode(varset($chanDesc, $feed['feedreader_description']), ENT_QUOTES, 'UTF-8');
+			$feedLink  = html_entity_decode(varset($chanLink, $feed['feedreader_url']), ENT_QUOTES, 'UTF-8');
 			if (empty($feedLink) || $feedLink === '/')
 			{
 				$feedLink = $feed['feedreader_url'];
@@ -331,15 +341,20 @@ class feedreaderClass
 			{
 				$item = $rss['items'][$i];
 
-				$title  = varset($item['title'], '');
-				$link   = varset($item['link'], '');
-				$author = varset($item['author'], '');
+				$title  = html_entity_decode(varset($item['title'], ''), ENT_QUOTES, 'UTF-8');
+				$link   = html_entity_decode(varset($item['link'], ''), ENT_QUOTES, 'UTF-8');
+				$author = html_entity_decode(varset($item['author'], ''), ENT_QUOTES, 'UTF-8');
 
 				$rawDesc = varset($item['description'], '');
-				$body    = $this->sanitizeHtml($rawDesc);
+
+				// Remote feed bodies often contain relative links (e.g.
+				// /media/img/x.jpg) which would resolve against OUR site.
+				// Re-base them onto the feed's own host below.
+				$base = ($link !== '') ? $link : $feedLink;
+				$body    = $this->absolutizeUrls($this->sanitizeHtml($rawDesc), $base);
 
 				$plain = preg_replace("#\[[a-z0-9=]+\]|\[\/[a-z]+\]|\{[A-Z_]+\}#si", "", strip_tags($rawDesc));
-				$summary = trim($tp->text_truncate($plain, 160, '…'));
+				$summary = trim($tp->text_truncate(html_entity_decode($plain, ENT_QUOTES, 'UTF-8'), 160, '…'));
 
 				// Publish timestamp. e107's magpie handler normalises RSS
 				// (pubDate / dc:date) and Atom (published/updated/...) item dates
@@ -371,9 +386,7 @@ class feedreaderClass
 					}
 				}
 
-				// Stable unique id so read/star state persists across refreshes
-				$idSrc = $frID . '|' . (varset($item['guid'], '') ?: $link ?: $title);
-				$itemId = md5($idSrc);
+				$itemId = $this->itemId($frID, $item);
 
 				$items[] = array(
 					'id'      => $itemId,
@@ -406,10 +419,21 @@ class feedreaderClass
 
 
 	/**
+	 * Stable unique id for a feed item (md5 of feed id + guid/link/title) so
+	 * read/star state and menu deep links stay valid across feed refreshes.
+	 */
+	public function itemId($frID, $item)
+	{
+		$idSrc = $frID . '|' . (varset($item['guid'], '') ?: varset($item['link'], '') ?: varset($item['title'], ''));
+		return md5($idSrc);
+	}
+
+
+	/**
 	 * Resolve the image URL for a feed: a custom path if set, otherwise the
 	 * image the feed itself supplied, otherwise empty.
 	 */
-	private function getFeedImageUrl($feed, $channelImage)
+	public function getFeedImageUrl($feed, $channelImage)
 	{
 		$imagePart = '';
 		if (!empty($feed['feedreader_image']))
@@ -431,6 +455,38 @@ class feedreaderClass
 		}
 
 		return '';
+	}
+
+
+	/**
+	 * Re-base relative src/href values (e.g. /media/img/x.jpg) onto the
+	 * feed's own host, so images and links in remote feed bodies load from
+	 * the source website instead of from this one. Absolute (http/https),
+	 * protocol-relative (//), data:, mailto: and anchor values are left
+	 * untouched.
+	 */
+	private function absolutizeUrls($html, $base)
+	{
+		if ($html === '' || $base === '')
+		{
+			return $html;
+		}
+
+		if (!preg_match('#^(https?://[^/]+)#i', $base, $m))
+		{
+			return $html;
+		}
+
+		$host = $m[1];
+
+		return preg_replace_callback(
+			'#(src|href)\s*=\s*(["\'])((?!(?:https?:|data:|mailto:|javascript:|//|\#))[^\s"\']*)\2#i',
+			function ($match) use ($host)
+			{
+				return $match[1].'='.$match[2].$host.$match[3].$match[2];
+			},
+			$html
+		);
 	}
 
 

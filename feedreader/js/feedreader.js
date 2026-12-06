@@ -50,8 +50,24 @@
     it.starred = !!st.starred;
   });
 
-  /* ---------- State ---------- */
-  var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  /* ---------- State ----------
+   * Theme: 'auto' (default) follows the website. e107 front themes expose
+   * their colour mode as data-bs-theme on <html> (set by the theme's
+   * colormode script); we fall back to the OS preference. The sidebar
+   * button can override it for this visit only: auto -> light -> dark. */
+  var SITE_THEME_ATTR = 'data-bs-theme';
+
+  function siteTheme() {
+    var attr = document.documentElement.getAttribute(SITE_THEME_ATTR);
+    if (attr === 'dark' || attr === 'light') return attr;
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+    return 'light';
+  }
+
+  function effectiveTheme() {
+    return state.theme === 'auto' ? siteTheme() : state.theme;
+  }
+
   var state = {
     feeds: feeds,
     items: items,
@@ -60,7 +76,7 @@
     query: '',
     activeId: null,
     view: 'list',
-    theme: prefersDark ? 'dark' : 'light',
+    theme: 'auto',
     refreshing: false
   };
 
@@ -198,7 +214,7 @@
       '<div class="fr-sidebar-foot">' +
         '<span class="fr-keys"><kbd>J</kbd> <kbd>K</kbd> <kbd>/</kbd></span>' +
         '<button class="fr-icon-btn" id="frTheme" aria-label="' + escapeHtml(S.toggleTheme) + '">' +
-          icon(state.theme === 'dark' ? 'sun' : 'moon') +
+          icon(state.theme === 'dark' ? 'moon' : state.theme === 'light' ? 'sun' : 'circle-half-stroke') +
         '</button>' +
       '</div>';
 
@@ -316,7 +332,7 @@
   function render() {
     var app = byId('frApp');
     app.dataset.view = state.view;
-    app.dataset.theme = state.theme;
+    app.dataset.theme = effectiveTheme();
     byId('frSidebar').innerHTML = sidebarTemplate();
     byId('frReader').innerHTML = readerTemplate();
     renderList();
@@ -416,7 +432,7 @@
     if (filter) setState({ filter: filter.getAttribute('data-filter') });
     if (t.closest('#frMarkAll')) markAllRead();
     if (t.closest('#frRefresh')) refresh();
-    if (t.closest('#frTheme')) setState({ theme: state.theme === 'dark' ? 'light' : 'dark' });
+    if (t.closest('#frTheme')) setState({ theme: state.theme === 'auto' ? 'light' : state.theme === 'light' ? 'dark' : 'auto' });
     if (t.closest('#frToFeeds')) setState({ view: 'feeds' });
     if (t.closest('#frToList')) setState({ view: 'list' });
   }
@@ -455,7 +471,20 @@
       setState({ query: event.target.value });
     });
     document.addEventListener('keydown', onKeydown);
+
+    // Follow the website's colour mode live while in auto mode
+    if (window.MutationObserver) {
+      new MutationObserver(function () {
+        if (state.theme === 'auto') render();
+      }).observe(document.documentElement, { attributes: true, attributeFilter: [SITE_THEME_ATTR] });
+    }
+
     render();
+
+    // Opened from a menu deep link (?feed=ID&item=<id>): go straight to the article
+    if (FR.preselectItem && activeById(FR.preselectItem)) {
+      openItem(FR.preselectItem);
+    }
   }
 
   if (document.readyState === 'loading') {
