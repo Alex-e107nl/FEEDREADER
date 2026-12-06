@@ -5,6 +5,6 @@
  */
 
 return [
-    'LAN_PLUGIN_FEEDREADER_NAME'        => "Feed Reader",
+    'LAN_PLUGIN_FEEDREADER_NAME'        => "RSS lezer",
     'LAN_PLUGIN_FEEDREADER_DESCRIPTION' => "Deze plugin haalt RSS feeds van andere websites op en toont ze in een driedeel reader.",
 ];

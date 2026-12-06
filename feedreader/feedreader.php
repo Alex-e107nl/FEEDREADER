@@ -142,9 +142,8 @@ ob_start();
                 <button class="fr-pill is-active" role="tab" aria-selected="true"  data-filter="all"><?php echo htmlspecialchars($strings['filterAll'], ENT_QUOTES, 'UTF-8'); ?></button>
                 <button class="fr-pill" role="tab" aria-selected="false" data-filter="unread"><?php echo htmlspecialchars($strings['filterUnread'], ENT_QUOTES, 'UTF-8'); ?></button>
                 <button class="fr-pill" role="tab" aria-selected="false" data-filter="starred"><?php echo htmlspecialchars($strings['filterStarred'], ENT_QUOTES, 'UTF-8'); ?></button>
-                <button class="fr-pill fr-pill-ghost" id="frMarkAll">
+                <button class="fr-pill fr-pill-ghost" id="frMarkAll" title="<?php echo htmlspecialchars($strings['markRead'], ENT_QUOTES, 'UTF-8'); ?>">
                     <i class="fa-solid fa-check-double" aria-hidden="true"></i>
-                    <span><?php echo htmlspecialchars($strings['markRead'], ENT_QUOTES, 'UTF-8'); ?></span>
                 </button>
             </div>
         </header>
