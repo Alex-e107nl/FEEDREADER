@@ -185,7 +185,7 @@ Copyright Alex-e107nl Licensed under the GPL
 
 ### 1.0.0 (2026-12-05)
 
-- Initial release: complete e107 2.x plugin (`plugin.xml` installer), admin
+- Initial release: complete e107 2.4.x plugin (`plugin.xml` installer), admin
   CRUD for feeds, three pane front-end reader (Bootstrap 5.3, vanilla JS),
   server-side feed caching, search + unread/starred filters (browser
   `localStorage`), HTML sanitization of feed content, menu placement, English
