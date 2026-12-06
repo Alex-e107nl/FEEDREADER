@@ -1,0 +1,44 @@
+/*
+ * feedreader - "Follow the website" theme mode (Bootstrap 5)
+ *
+ * Loaded (inlined by feedreader.php) AFTER feedreader.css only when the
+ * admin setting "Theme colors" is set to "Follow the website (Bootstrap 5)".
+ *
+ * It re-points the reader's --fr-* palette variables at the standard
+ * Bootstrap 5 theme variables (--bs-*). Because every state of the reader
+ * (.fr-app, [data-theme="light"], [data-theme="dark"]) maps to the same
+ * variables, the reader automatically follows the site theme:
+ *
+ *   - the colors come from your Bootstrap 5 theme,
+ *   - light/dark switching (data-bs-theme on <html>, e.g. the stock
+ *     Bootstrap colormode.js used by many e107 themes) updates the
+ *     reader instantly, no JavaScript changes needed,
+ *   - themes that are not built on Bootstrap 5 keep working: every
+ *     var() carries the reader's original color as a fallback.
+ *
+ * The manual light/dark button in pane 1 still works; in this mode the
+ * site theme simply takes precedence.
+ */
+
+.fr-app,
+.fr-app[data-theme="light"],
+.fr-app[data-theme="dark"] {
+  --fr-paper: var(--bs-tertiary-bg, #fbfaf8);
+  --fr-surface: var(--bs-body-bg, #ffffff);
+  --fr-surface-2: var(--bs-secondary-bg, #f2f0ec);
+  --fr-line: var(--bs-border-color, #e6e2db);
+  --fr-ink: var(--bs-body-color, #16151a);
+  --fr-ink-2: var(--bs-secondary-color, #55525d);
+  --fr-ink-3: var(--bs-tertiary-emphasis-color, #8b8792);
+  --fr-accent: var(--bs-primary, #d2601a);
+  --fr-star: var(--bs-warning, #e0a12a);
+
+  /* Tinted accent (selected rows, active pills): mix the site's primary
+   * color with its background. Falls back to the original palette when
+   * color-mix() is unavailable. */
+  --fr-accent-soft: #fbeade;
+  --fr-accent-soft: color-mix(in srgb, var(--bs-primary, #d2601a) 14%, var(--bs-body-bg, #ffffff));
+
+  /* Follow the site's body font as well. */
+  --fr-ui: var(--bs-body-font-family, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+}

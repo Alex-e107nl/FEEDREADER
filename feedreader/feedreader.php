@@ -104,6 +104,18 @@ if (file_exists($cssFile))
     e107::css('inline', file_get_contents($cssFile));
 }
 
+/* Admin setting "Theme colors" = "Follow the website (Bootstrap 5)":
+ * inline the palette override so the reader picks up the site's
+ * Bootstrap 5 theme colors (light/dark follow the site automatically). */
+if (e107::getPlugConfig('feedreader')->get('feedreader_theme') == 'bootstrap')
+{
+    $bsCssFile = e_PLUGIN.'feedreader/css/feedreader_bootstrap.css';
+    if (file_exists($bsCssFile))
+    {
+        e107::css('inline', file_get_contents($bsCssFile));
+    }
+}
+
 require_once(HEADERF);
 
 ob_start();

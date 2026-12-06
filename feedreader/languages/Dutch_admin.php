@@ -15,6 +15,10 @@ return [
     'FRLA_21' => "Zowel in het menu als in de reader",
     'FRLA_45' => "Aantal in menu",
     'FRLA_46' => "Aantal op pagina",
+    'FRLA_47' => "Kleuren thema",
+    'FRLA_49' => "Feed Reader kleurenpalet (standaard)",
+    'FRLA_50' => "Volg de website (Bootstrap 5)",
+    'FRLA_51' => "Kies 'Volg de website' als de reader de kleuren van het Bootstrap 5 thema van je site moet gebruiken, inclusief de licht/donker modus.",
     'FRLA_43' => "Feed Reader help",
     'FRLA_48' => "Kon de ruwe data niet in de database opslaan.",
     'FRLA_42' => "[h=4]Feed titel[/h]

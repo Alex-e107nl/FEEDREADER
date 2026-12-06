@@ -57,6 +57,7 @@ class feedreader_adminArea extends e_admin_dispatcher
 
 		'main/list'			=> array('caption'=> LAN_MANAGE, 'perm' => 'P'),
 		'main/create'		=> array('caption'=> LAN_CREATE, 'perm' => 'P'),
+		'main/prefs'		=> array('caption'=> LAN_PREFS, 'perm' => 'P'),
 
 	);
 
@@ -106,6 +107,7 @@ class feedreader_ui extends e_admin_ui
 
 
 		protected $prefs = array(
+			'feedreader_theme' => array('title' => FRLA_47, 'type' => 'dropdown', 'data' => 'str', 'help' => FRLA_51, 'writeParms' => array('default' => 'default', 'optArray' => array('default' => FRLA_49, 'bootstrap' => FRLA_50))),
 		);
 
 

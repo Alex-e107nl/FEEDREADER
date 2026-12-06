@@ -295,7 +295,7 @@
             : '') +
           (longDate(item.at) ? escapeHtml(longDate(item.at)) : '') +
         '</p>' +
-        '<div class="fr-prose">' + (item.body || '<p>' + escapeHtml(item.summary) + '</p>') + '</div>' +
+        '<div class="fr-prose my-3">' + (item.body || '<p>' + escapeHtml(item.summary) + '</p>') + '</div>' +
         (item.link
           ? '<a class="fr-source-link" href="' + escapeHtml(item.link) + '" target="_blank" rel="noopener">' +
               icon('arrow-up-right-from-square') +

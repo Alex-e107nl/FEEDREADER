@@ -15,6 +15,10 @@ return [
     'FRLA_21' => "In both menu and reader",
     'FRLA_45' => "Number of items to show in menu",
     'FRLA_46' => "Number of items to show in reader",
+    'FRLA_47' => "Theme colors",
+    'FRLA_49' => "Feed Reader palette (default)",
+    'FRLA_50' => "Follow the website (Bootstrap 5)",
+    'FRLA_51' => "Use 'Follow the website' to let the reader pick up the colors of your site's Bootstrap 5 theme, including its light/dark mode.",
     'FRLA_43' => "Feed Reader Help",
     'FRLA_48' => "Unable to save raw data in database.",
     'FRLA_42' => "[h=4]Feed title[/h]
