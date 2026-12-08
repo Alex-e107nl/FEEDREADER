@@ -148,7 +148,7 @@ foreach($feedReader->feedList as $frID => $feed)
 
 	$text .= "<div style='text-align:left'>"
 		. ($feedImage !== '' ? "<div class='row d-flex align-items-center mb-2'> <div class='col-2'><img src='".htmlspecialchars($feedImage, ENT_QUOTES, 'UTF-8')."' alt='' style='' /><br /></div>" : '')
-		. "<div class='col-10'><b><a href='".$tp->toUrlAttribute($channelLink)."' rel='external'>".$channelTitle."</a></b></div></div>"
+		. "<div class='col-10'><b><a href='".$tp->toUrlAttribute($channelLink)."' rel='external'>".$channelTitle."</a></b></div></div></div>"
 		. "<table class='feedreader_menu_table' style='width:100%'>".$rows."</table>";
 
 	if ($foot !== '')
