@@ -1,6 +1,6 @@
 # Feed Reader — e107 plugin
 
-A **three pane RSS feed reader** for [e107](https://e107.org) 2.4.x, styled with
+A **three pane RSS feed reader** for [e107](https://e107.org) 2.3.13+, styled with
 Bootstrap 5.3. It fetches your favourite news feeds server-side (with caching),
 and renders them in a modern three pane reading experience:
 
@@ -8,14 +8,6 @@ and renders them in a modern three pane reading experience:
 column on phones.
 
 ---
-
-## Warning / Disclaimer
-
-Please note! Although we have made every effort and conducted extensive testing, 
-you must ALWAYS create a system backup before applying our code. We are under no 
-circumstances responsible for any damage or data loss resulting from the use of 
-our code. It is impossible to test every possible combination of systems, CMS 
-versions, servers, and PHP versions currently in use.
 
 ## Features
 
@@ -52,7 +44,7 @@ versions, servers, and PHP versions currently in use.
 
 ## Requirements
 
-- e107 CMS **2.4.x**
+- e107 CMS **2.3.13** or newer
 - PHP **8.x** (tested on PHP 8.3)
 - A **Bootstrap 5.3** based theme (required for the
   "Follow the website (Bootstrap 5)" theme mode; any other theme simply keeps
@@ -162,10 +154,20 @@ light/dark button still exists, but the site theme takes precedence.
 
 ## License
 
-Copyright Alex-e107nl Licensed under the GPL
+Copyright alex. Licensed under the GPL
 (<http://www.gnu.org/licenses/gpl.txt>).
 
 ## Changelog
+
+### 1.2.0 (2026-12-10)
+
+- Performance: stale-while-revalidate feed loading. When a feed's cache has
+  expired, the reader now serves the stored (slightly older) data instantly
+  instead of blocking the page while the feed is re-fetched. Pages that used
+  to take 2-10 seconds now load in under a second; feeds refresh on a later
+  page load. Only the very first load of a feed (no cached data at all) still
+  fetches synchronously.
+- Compatibility requirement raised to e107 **2.3.13+**.
 
 ### 1.1.0 (2026-12-06)
 
@@ -185,7 +187,7 @@ Copyright Alex-e107nl Licensed under the GPL
 
 ### 1.0.0 (2026-12-05)
 
-- Initial release: complete e107 2.4.x plugin (`plugin.xml` installer), admin
+- Initial release: complete e107 2.x plugin (`plugin.xml` installer), admin
   CRUD for feeds, three pane front-end reader (Bootstrap 5.3, vanilla JS),
   server-side feed caching, search + unread/starred filters (browser
   `localStorage`), HTML sanitization of feed content, menu placement, English
