@@ -15,9 +15,11 @@ column on phones.
   side. On narrow screens the panes switch like mobile tabs.
 - **Multiple feeds** — add as many RSS/Atom feeds as you like, each with its
   own name, image, description, update interval and visibility.
-- **Server-side caching** — feeds are fetched on the server and cached per the
+- **Fast, self-refreshing feeds** — feeds are fetched on the server and kept fresh per the
   configured update interval (per-feed, e.g. every hour), so the front page
-  stays fast.
+  stays fast. Feed data lives in the plugin's own database table - there is
+  no separate cache to go stale, and expired feeds are refreshed in the
+  background by a tiny fire-and-forget request.
 - **Search & filters** — full text search plus All / Unread / Starred filters
   and a "mark all as read" button.
 - **Read & starred per visitor** — reading and star state is stored in the
@@ -87,8 +89,8 @@ A front page link (*Feed Reader*) is registered automatically.
   top-right cycles the theme: *auto (follow the website) → light → dark*.
 - **Pane 2 (articles)** — all articles from the selected feed (or all feeds),
   sorted newest first, with publication date. Search box + All / Unread /
-  Starred filters + a *mark all as read* button. The refresh button forces the
-  list to re-render from the latest server cache.
+  Starred filters + a *mark all as read* button. The refresh button asks the
+  server to update any feed that is past its update interval, then reloads.
 - **Pane 3 (article)** — the full article text, with source and publication
   date. The round button toggles the read state, the star toggles the star.
 
@@ -158,6 +160,29 @@ Copyright alex. Licensed under the GPL
 (<http://www.gnu.org/licenses/gpl.txt>).
 
 ## Changelog
+
+### 1.2.1 (2026-12-10)
+
+- Fixed: feeds were never re-fetched after the first successful fetch. The
+  1.2.0 stale-while-revalidate change queued a refresh that never actually
+  ran, so feeds stayed frozen at their first fetch until an admin edited them.
+- Rework: the plugin's database table is now the single source of truth for
+  feed data - the e107 cache is no longer used for feeds, which removes the
+  two-copies-of-the-data problem entirely.
+- New: `feedreader_refresh.php` background refresh endpoint. When the reader
+  page or a feed menu serves a stale feed, it fires one fire-and-forget
+  request that re-fetches every feed past its update interval - visitors
+  never wait for a slow feed, and the next page view is up to date.
+- Failed fetches now record the attempt, so a dead feed is retried at most
+  once per update interval instead of on every page load.
+- Fixed: the update interval is interpreted in seconds again ("Update
+  interval in seconds", e.g. 3600 = every hour), matching the admin field and
+  the pre-1.2 behaviour. The first 1.2.1 build wrongly read it as minutes.
+- The reader's JS is now loaded with a version query (`?v=<filemtime>`) so
+  browsers pick up script updates instead of running a stale cached copy.
+- Icon-only buttons (refresh, theme, star, mark read/unread, pane
+  navigation) now show a localised tooltip on hover, next to their existing
+  screen-reader labels.
 
 ### 1.2.0 (2026-12-10)
 

@@ -9,29 +9,22 @@
  * Plugin - feedreader
  *
  * Core class: reads RSS/Atom feeds (via the e107 core magpie_rss handler),
- * caches them, stores them in the DB, and exports them as JSON for the
- * three pane front end.
+ * stores them in the plugin's own database table, and exports them as JSON
+ * for the three pane front end.
  *
- * If cache is enabled, only the feed list (excluding the news data) is loaded
- * up front. Individual feeds are stored in separate cache files and loaded on
- * demand. If the feed refresh time has expired, the cache is updated.
+ * The database table is the single source of truth - no e107 cache is used
+ * for feed data. Only the feed list (excluding the news data) is loaded up
+ * front; individual feed bodies are loaded on demand. When a feed is past
+ * its update interval, its stored copy is served immediately (so pages stay
+ * fast) and marked as "stale": the page then fires a single fire-and-forget
+ * request to feedreader_refresh.php, which re-fetches the expired feeds in
+ * the background without ever making a visitor wait for a slow feed.
  */
 
 if (!defined('e107_INIT')) { exit; }
 if (!e107::isInstalled('feedreader'))
 {
 	return;
-}
-
-define('FEEDREADER_CACHE_TAG', 'nomd5_feedreader');
-
-if(!defined('FEEDREADER_LIST_CACHE_TAG'))
-{
-	define('FEEDREADER_LIST_CACHE_TAG', FEEDREADER_CACHE_TAG.e_LAN."_");
-}
-if(!defined('FEEDREADER_NEWS_CACHE_TAG'))
-{
-	define('FEEDREADER_NEWS_CACHE_TAG', FEEDREADER_CACHE_TAG.'_news_'.e_LAN."_");
 }
 
 define('FEEDREADER_DEBUG', false);
@@ -46,7 +39,7 @@ class feedreaderClass
 	var $lastProcessed;					// Note time when processFeeds() last run
 	var $truncateCount;					// Number of characters to show in feeds in menus
 	var $truncateMore;					// '...more' string
-	var $useCache;						// Set if cache is available
+	var $staleFeeds = array();			// Feed IDs that were served stale this request (need a background refresh)
 
 	// Colour palette assigned to feeds in the reader (cycled)
 	var $palette = array(
@@ -65,34 +58,24 @@ class feedreaderClass
 		$this->lastProcessed = 0;
 		$this->truncateCount = 150;
 		$this->truncateMore = '...';
-		$this->useCache = true;
+		$this->staleFeeds = array();
 	}
 
-	// Ensures the feed list is loaded - uses cache if available
+	// Ensures the feed list is loaded. One small query per request - the
+	// plugin's own table is the single source of truth for feed data, so no
+	// cache is involved (and none can go stale).
 	function readFeedList($force=FALSE)
 	{
-		$sql = e107::getDb();
-
 		if ($this->validFeedList && !$force)
 		{
 			return;		// Already got list
 		}
-		if($this->useCache) // Cache enabled - try to read from that first
-		{
-			if (!$force && $temp = e107::getCache()->retrieve(FEEDREADER_LIST_CACHE_TAG))
-			{
-				$this->feedList = e107::unserialize($temp);
-				$this->validFeedList = TRUE;
-				return;
-			}
-		}
 
-		$fieldList = array('*');
+		$sql = e107::getDb();
 
-		if ($this->useCache)
-		{	// Get all fields except the actual news
-			$fieldList = array('feedreader_id', 'feedreader_name', 'feedreader_url', 'feedreader_timestamp', 'feedreader_description', 'feedreader_image', 'feedreader_active', 'feedreader_updateint');
-		}
+		// Everything except the (potentially large) news data column; feed
+		// bodies are loaded on demand by getFeed() via loadFeedData().
+		$fieldList = array('feedreader_id', 'feedreader_name', 'feedreader_url', 'feedreader_timestamp', 'feedreader_description', 'feedreader_image', 'feedreader_active', 'feedreader_updateint');
 
 		$rows = $sql->createQueryBuilder()->select($fieldList)->from('feedreader')
 			->where('feedreader_active', '>', 0)->fetchAll();		// Read in all the feedreader info on the first go
@@ -105,7 +88,7 @@ class feedreaderClass
 
 				if (!empty($row['feedreader_data']))
 				{
-					$this->newsList[$frID]['feedreader_data'] = $row['feedreader_data'];		// Pull out the actual news - might as well since we're here
+					$this->newsList[$frID]['feedreader_data'] = $row['feedreader_data'];		// Only possible if the data column was selected
 					unset($row['feedreader_data']);			// Don't keep this in memory twice!
 				}
 
@@ -115,20 +98,23 @@ class feedreaderClass
 			}
 			$this->validFeedList = TRUE;
 		}
-
-		if ($this->useCache) // Cache enabled - we need to save some updated info
-		{
-			$temp = e107::serialize($this->feedList, FALSE);
-			e107::getCache()->set(FEEDREADER_LIST_CACHE_TAG, $temp);
-		}
 	}
 
 
-	// Returns the info for a single feed - from cache or memory as appropriate. If time expired, updates the feed.
+	// Returns the info for a single feed from the plugin's database table.
+	//
+	// Fresh feed:  return the stored copy.
+	// Stale feed (past its update interval) with a stored copy: return it
+	//   immediately and mark the feed as needing a background refresh - the
+	//   page fires feedreader_refresh.php once, fire-and-forget, so visitors
+	//   never wait for a slow feed (stale-while-revalidate).
+	// Stale feed without any stored copy (first load): fetch synchronously,
+	//   because there would be nothing to serve otherwise.
+	// $force = TRUE: always re-fetch from the source now (blocking). Used by
+	//   the refresh endpoint, never while rendering a page.
 	function getFeed($feedID, $force = FALSE)
 	{
-		$tp = e107::getParser();
-		$sql = e107::getDb();
+		$feedID = (int) $feedID;
 
 		$this->readFeedList();				// Make sure we've got the feed data.
 
@@ -138,145 +124,29 @@ class feedreaderClass
 			return FALSE;
 		}
 
-		$maxAge =  ($this->feedList[$feedID]['feedreader_updateint']/60);
-
-		if($maxAge < 1){ $maxAge = 1; }
-
-		$cachedData = e107::getCache()->retrieve(FEEDREADER_NEWS_CACHE_TAG.$feedID, $maxAge, true);
-
-		// STALE-WHILE-REVALIDATE: If cache expired, check DB for stale data first.
-		// Return stale data immediately and queue a background refresh (don't block).
-		if($cachedData === false)
+		if ($force === TRUE)
 		{
-			$staleData = (string) $sql->createQueryBuilder()
-				->select(array('feedreader_data'))
-				->from('feedreader')
-				->where('feedreader_id', (int) $feedID)
-				->fetchOne();
-
-			if($staleData !== '')
-			{
-				// Return stale data now, trigger non-blocking refresh
-				e107::getDebug()->log("FeedReader Stale Data Used (feed #{$feedID}), refresh queued");
-				$this->newsList[$feedID]['feedreader_data'] = $staleData;
-				$this->triggerBackgroundRefresh($feedID);
-				return e107::unserialize($staleData);
-			}
-
-			// No stale data available (first load) - must fetch synchronously
-			$force = true;
+			$this->loadFeedData($feedID);	// Keep the stored copy in memory if the fetch fails
+			$this->fetchFeed($feedID);
 		}
-
-		if($cachedData !== false && $force === false)
+		else
 		{
-			e107::getDebug()->log("FeedReader Cache Used");
-			$this->newsList[$feedID]['feedreader_data'] = $cachedData;
-		}
+			$this->loadFeedData($feedID);	// Get the stored copy from the DB (once per request)
 
-		if ($force === true) // Need to re-read from source - either no cached data yet, or cache expired
-		{
-			if (FEEDREADER_DEBUG)
+			if ($this->needsRefresh($feedID))
 			{
-				e107::getLog()->addEvent(10, debug_backtrace(), "DEBUG", "Feedreader update", "Refresh item: ".$feedID, FALSE, LOG_TO_ROLLING);
-			}
-
-			$lastGood = (string) $sql->createQueryBuilder()->select(array('feedreader_data'))->from('feedreader')
-				->where('feedreader_id', (int) $feedID)->fetchOne();
-
-			$this->newsList[$feedID]['feedreader_data'] = $lastGood;
-			e107::getCache()->set(FEEDREADER_NEWS_CACHE_TAG.$feedID, $lastGood, true);
-
-			$xml = e107::getXml();
-			require_once(e_HANDLER.'magpie_rss.php');
-
-			$dbData = array();		// In case we need to update DB
-
-			$rawData = $xml->getRemoteFile($this->feedList[$feedID]['feedreader_url']);
-			$rss = $rawData ? new MagpieRSS($rawData) : null;
-
-			if($rss !== null && $rss->feed_type !== null && ($rss->ERROR === '' || $rss->items !== array()))
-			{
-				list($feedreader_image, $feedreader_showmenu, $feedreader_showmain) = explode("::", $this->feedList[$feedID]['feedreader_image']);
-
-				$temp['channel'] = $rss->channel;
-
-				if (($feedreader_showmenu == 0) || ($feedreader_showmain == 0))
+				if ($this->newsList[$feedID]['feedreader_data'] === '')
 				{
-					$temp['items'] = $rss->items;		// Unlimited items
+					// No stored copy at all (first load, or the last fetch
+					// failed before anything was ever saved): fetch now.
+					$this->fetchFeed($feedID);
 				}
 				else
 				{
-					$temp['items'] = array_slice($rss->items, 0, max($feedreader_showmenu, $feedreader_showmain));		// Limited items
+					// Serve the stored (stale) copy right away; the page's
+					// background refresh request will update it. Never blocks.
+					$this->staleFeeds[$feedID] = TRUE;
 				}
-
-				$feedreader_des = FALSE;
-
-				if($this->feedList[$feedID]['feedreader_description'] == 'default')
-				{
-					$temp['feedreader_description'] = 'default';		// This prevents db writes if no better data found
-
-					if($rss->channel['description'])
-					{
-						$feedreader_des = $tp -> toDB($rss->channel['description']);
-						$temp['feedreader_description'] = $feedreader_des;
-					}
-					elseif($rss->channel['tagline'])
-					{
-						$feedreader_des = $tp -> toDB($rss -> channel['tagline']);
-						$temp['feedreader_description'] = $feedreader_des;
-					}
-
-					if ($temp['feedreader_description'] != $this->feedList[$feedID]['feedreader_description'])
-					{	// Need to write updated feed name to DB
-						$this->feedList[$feedID]['feedreader_description'] = $temp['feedreader_description'];
-						$dbData['feedreader_description'] = $temp['feedreader_description'];
-						if ($this->useCache)
-						{
-							e107::getCache()->clear(FEEDREADER_LIST_CACHE_TAG);		// Clear the feedreader cache so its re-read next time
-						}
-					}
-				}
-
-				$temp['channel_image'] = array(
-					'link'  => varset($rss->image['link'], ''),
-					'url'   => varset($rss->image['url'], ''),
-					'title' => varset($rss->image['title'], ''),
-				);
-
-				$serializedArray = e107::serialize($temp, 'json');
-
-				$now = time();
-				$this->newsList[$feedID]['feedreader_data'] = $serializedArray;
-				$this->newsList[$feedID]['feedreader_timestamp'] = $now;
-
-				if ($this->useCache)
-				{
-					e107::getCache()->set(FEEDREADER_NEWS_CACHE_TAG.$feedID, $serializedArray, true);
-				}
-
-				$dbData['feedreader_data'] = $serializedArray;
-				$dbData['feedreader_timestamp'] = $now;
-
-				if (count($dbData)) // Only write the feed data to DB if not using cache. Write description if changed
-				{
-					$qb = $sql->createQueryBuilder()->update('feedreader');
-
-					foreach($dbData as $col => $val)
-					{
-						$qb->set($col, $val);
-					}
-
-					if(false === $qb->where('feedreader_id', (int) $feedID)->execute())
-					{
-						if (FEEDREADER_DEBUG) echo "Unable to save raw data in database.<br /><br />".var_dump($dbData);
-					}
-				}
-				unset($rss);
-			}
-			else
-			{
-				$reason = ($rss === null) ? $xml->getLastErrorMessage() : $rss->ERROR;
-				e107::getDebug()->log("FeedReader Update Failed: Item #".$feedID." ".(($reason === '') ? 'The answer has no RSS or Atom root.' : $reason));
 			}
 		}
 
@@ -289,34 +159,157 @@ class feedreaderClass
 	}
 
 
-	/**
-	 * Trigger a non-blocking background refresh for a feed.
-	 * 
-	 * This is called when stale data is returned to the user. The actual refresh
-	 * happens on the next page load or via a cron job, keeping the current
-	 * request fast.
-	 * 
-	 * @param int $feedID The feed to refresh
-	 * @return void
-	 */
-	private function triggerBackgroundRefresh($feedID)
+	// True when a feed is past its update interval. updateint is in SECONDS
+	// (admin field "Update interval in seconds", e.g. 3600 = every hour) -
+	// the same unit the pre-1.2 cache code used (updateint/60 = cache age in
+	// minutes). Values below 60 fall back to the old 1-minute minimum.
+	public function needsRefresh($feedID)
 	{
-		// For now, just log that a refresh is needed.
-		// Future enhancement: use e107's cron system or AJAX polling.
-		// The key is that we DON'T block the current request.
-		
+		$feedID = (int) $feedID;
+
+		$this->readFeedList();
+
+		if (!isset($this->feedList[$feedID]))
+		{
+			return FALSE;
+		}
+
+		$seconds = (int) $this->feedList[$feedID]['feedreader_updateint'];
+		if ($seconds < 60)
+		{
+			$seconds = 60;
+		}
+
+		$lastFetched = isset($this->newsList[$feedID]['feedreader_timestamp'])
+			? (int) $this->newsList[$feedID]['feedreader_timestamp']
+			: 0;
+
+		return ($lastFetched + $seconds) < time();
+	}
+
+
+	// Loads the (potentially large) feed body from the DB into memory once.
+	private function loadFeedData($feedID)
+	{
+		if (isset($this->newsList[$feedID]['feedreader_data']))
+		{
+			return;		// Already loaded (or just set by a fetch)
+		}
+
+		$data = e107::getDb()->createQueryBuilder()
+			->select(array('feedreader_data'))
+			->from('feedreader')
+			->where('feedreader_id', (int) $feedID)
+			->fetchOne();
+
+		$this->newsList[$feedID]['feedreader_data'] = (string) $data;
+	}
+
+
+	// Fetches a single feed from its source and stores the result in the DB
+	// (and in memory). Blocking - only ever called for first loads and from
+	// the background refresh endpoint, never while a visitor waits for a page.
+	private function fetchFeed($feedID)
+	{
+		$sql = e107::getDb();
+
+		$tp = e107::getParser();
+
 		if (FEEDREADER_DEBUG)
 		{
-			e107::getDebug()->log("Feed #{$feedID} marked for background refresh");
+			e107::getLog()->addEvent(10, debug_backtrace(), "DEBUG", "Feedreader update", "Refresh item: ".$feedID, FALSE, LOG_TO_ROLLING);
 		}
-		
-		// Note: The actual refresh will happen naturally when:
-		// 1. The next page load occurs (cache will be checked again)
-		// 2. A cron job runs (if configured)
-		// 3. An admin manually refreshes the feed
-		
-		// This approach keeps the code simple and doesn't require
-		// external dependencies or complex queuing systems.
+
+		$xml = e107::getXml();
+		require_once(e_HANDLER.'magpie_rss.php');
+
+		$dbData = array();		// In case we need to update DB
+
+		$rawData = $xml->getRemoteFile($this->feedList[$feedID]['feedreader_url']);
+		$rss = $rawData ? new MagpieRSS($rawData) : null;
+
+		if($rss !== null && $rss->feed_type !== null && ($rss->ERROR === '' || $rss->items !== array()))
+		{
+			list($feedreader_image, $feedreader_showmenu, $feedreader_showmain) = explode("::", $this->feedList[$feedID]['feedreader_image']);
+
+			$temp['channel'] = $rss->channel;
+
+			if (($feedreader_showmenu == 0) || ($feedreader_showmain == 0))
+			{
+				$temp['items'] = $rss->items;		// Unlimited items
+			}
+			else
+			{
+				$temp['items'] = array_slice($rss->items, 0, max($feedreader_showmenu, $feedreader_showmain));		// Limited items
+			}
+
+			$feedreader_des = FALSE;
+
+			if($this->feedList[$feedID]['feedreader_description'] == 'default')
+			{
+				$temp['feedreader_description'] = 'default';		// This prevents db writes if no better data found
+
+				if($rss->channel['description'])
+				{
+					$feedreader_des = $tp->toDB($rss->channel['description']);
+					$temp['feedreader_description'] = $feedreader_des;
+				}
+				elseif($rss->channel['tagline'])
+				{
+					$feedreader_des = $tp->toDB($rss->channel['tagline']);
+					$temp['feedreader_description'] = $feedreader_des;
+				}
+
+				if ($temp['feedreader_description'] != $this->feedList[$feedID]['feedreader_description'])
+				{	// Need to write updated feed description to DB
+					$this->feedList[$feedID]['feedreader_description'] = $temp['feedreader_description'];
+					$dbData['feedreader_description'] = $temp['feedreader_description'];
+				}
+			}
+
+			$temp['channel_image'] = array(
+				'link'  => varset($rss->image['link'], ''),
+				'url'   => varset($rss->image['url'], ''),
+				'title' => varset($rss->image['title'], ''),
+			);
+
+			$serializedArray = e107::serialize($temp, 'json');
+			$dbData['feedreader_data'] = $serializedArray;
+			unset($rss);
+		}
+		else
+		{
+			$reason = ($rss === null) ? $xml->getLastErrorMessage() : $rss->ERROR;
+			e107::getDebug()->log("FeedReader Update Failed: Item #".$feedID." ".(($reason === '') ? 'The answer has no RSS or Atom root.' : $reason));
+		}
+
+		// Record the fetch attempt - success or failure - so an expired feed
+		// is never re-fetched on every single page load. On failure the
+		// previously stored copy (if any) is kept and served as stale data
+		// until the next interval passes (anti-hammer for dead feeds).
+		$now = time();
+		$dbData['feedreader_timestamp'] = $now;
+		$this->newsList[$feedID]['feedreader_timestamp'] = $now;
+
+		if (isset($dbData['feedreader_data']))
+		{
+			$this->newsList[$feedID]['feedreader_data'] = $dbData['feedreader_data'];
+		}
+
+		if (count($dbData))
+		{
+			$qb = $sql->createQueryBuilder()->update('feedreader');
+
+			foreach($dbData as $col => $val)
+			{
+				$qb->set($col, $val);
+			}
+
+			if(false === $qb->where('feedreader_id', (int) $feedID)->execute())
+			{
+				if (FEEDREADER_DEBUG) echo "Unable to save feed data in database.<br />";
+			}
+		}
 	}
 
 
@@ -324,9 +317,11 @@ class feedreaderClass
 	 * Export all feeds designated for the reader (active = 2 or 3) as a single
 	 * JSON-ready array for the three pane front end.
 	 *
-	 * Returns: array( 'feeds' => [ ... ], 'now' => time() )
+	 * Returns: array( 'feeds' => [ ... ], 'now' => time() [ , 'refresh' => array( 'url' => ..., 'stale' => [ids] ) ] )
 	 * Each feed: id, title, description, link, color, image, lastbuild, items[]
 	 * Each item: id, title, link, summary, body, author, at
+	 * 'refresh' is only present when one or more feeds were served stale; the
+	 * page JS then fires 'url' once, fire-and-forget, to update them.
 	 */
 	function getAllFeedsJson()
 	{
@@ -460,10 +455,23 @@ class feedreaderClass
 			);
 		}
 
-		return array(
+		$result = array(
 			'feeds' => $feeds,
 			'now'   => time(),
 		);
+
+		// One or more feeds were served stale (past their update interval):
+		// tell the page's JS to fire a single fire-and-forget request that
+		// refreshes them in the background. The next page view is then fresh.
+		if (!empty($this->staleFeeds))
+		{
+			$result['refresh'] = array(
+				'url'   => e_PLUGIN_ABS.'feedreader/feedreader_refresh.php',
+				'stale' => array_values(array_map('intval', array_keys($this->staleFeeds))),
+			);
+		}
+
+		return $result;
 	}
 
 

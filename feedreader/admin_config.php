@@ -136,7 +136,8 @@ class feedreader_ui extends e_admin_ui
 
 		public function afterCreate($new_data, $old_data, $id)
 		{
-			e107::getCache()->clear(FEEDREADER_CACHE_TAG);
+			// beforeCreate() sets feedreader_timestamp = 0, so the new feed
+			// is fetched from its source on first use. Nothing else to do.
 		}
 
 		public function onCreateError($new_data, $old_data)
@@ -162,25 +163,33 @@ class feedreader_ui extends e_admin_ui
 
 		public function afterUpdate($new_data, $old_data, $id)
 		{
+			// A changed URL means the stored copy belongs to the old feed:
+			// drop it so the new source is fetched cleanly. beforeUpdate()
+			// already set feedreader_timestamp = 0 for every save.
 			if($new_data['feedreader_url'] !== $old_data['feedreader_url'])
 			{
 				e107::getDb()->createQueryBuilder()->update('feedreader')->set('feedreader_data', '')
 					->where('feedreader_id', (int) $id)->execute();
 			}
-
-			e107::getCache()->clear(FEEDREADER_CACHE_TAG);
 		}
 
 		public function afterDelete($deleted_data, $id, $deleted_check)
 		{
-			e107::getCache()->clear(FEEDREADER_CACHE_TAG);
-
 			return true;
 		}
 
 		public function afterCopy($result, $selected)
 		{
-			e107::getCache()->clear(FEEDREADER_CACHE_TAG);
+			// Copied feeds start out unfetched so they pull their own data
+			// on first use (the copy might otherwise keep the source's copy).
+			if (is_array($selected))
+			{
+				foreach ($selected as $copyId)
+				{
+					e107::getDb()->createQueryBuilder()->update('feedreader')->set('feedreader_timestamp', 0)
+						->where('feedreader_id', (int) $copyId)->execute();
+				}
+			}
 		}
 
 		public function onUpdateError($new_data, $old_data, $id)

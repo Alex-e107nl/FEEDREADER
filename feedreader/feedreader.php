@@ -52,10 +52,14 @@ if (!is_object($feedReader))
 $data = $feedReader->getAllFeedsJson();
 
 /* Web (browser) path to this plugin's assets. e_PLUGIN is a file-system
- * path, so it must not be used in an HTML src attribute. */
-$frJsUrl = (defined('e_PLUGIN_DIR_ABS') && e_PLUGIN_DIR_ABS !== '')
-    ? e_PLUGIN_DIR_ABS.'js/feedreader.js'
-    : e_PLUGIN_ABS.'feedreader/js/feedreader.js';
+ * path, so it must not be used in an HTML src attribute.
+ * The filemtime version query busts browser caches after an update - without
+ * it a browser can keep running an old cached feedreader.js indefinitely. */
+$frJsFile = e_PLUGIN.'feedreader/js/feedreader.js';
+$frJsVer  = file_exists($frJsFile) ? '?v='.(int) filemtime($frJsFile) : '';
+$frJsUrl  = (defined('e_PLUGIN_DIR_ABS') && e_PLUGIN_DIR_ABS !== '')
+    ? e_PLUGIN_DIR_ABS.'js/feedreader.js'.$frJsVer
+    : e_PLUGIN_ABS.'feedreader/js/feedreader.js'.$frJsVer;
 
 $strings = array(
     'brand'          => LAN_PLUGIN_FEEDREADER_NAME,
@@ -130,14 +134,14 @@ ob_start();
     <section class="fr-pane fr-list" aria-label="Articles">
         <header class="fr-list-head">
             <div class="fr-list-head-top">
-                <button class="fr-icon-btn fr-only-narrow" id="frToFeeds" aria-label="<?php echo htmlspecialchars($strings['backToSources'], ENT_QUOTES, 'UTF-8'); ?>">
+                <button class="fr-icon-btn fr-only-narrow" id="frToFeeds" title="<?php echo htmlspecialchars($strings['backToSources'], ENT_QUOTES, 'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars($strings['backToSources'], ENT_QUOTES, 'UTF-8'); ?>">
                     <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
                 </button>
                 <div class="fr-list-title-wrap">
                     <h1 class="fr-list-title" id="frListTitle"><?php echo htmlspecialchars($strings['allItems'], ENT_QUOTES, 'UTF-8'); ?></h1>
                     <p class="fr-list-sub" id="frListSub"></p>
                 </div>
-                <button class="fr-icon-btn" id="frRefresh" aria-label="<?php echo htmlspecialchars($strings['refresh'], ENT_QUOTES, 'UTF-8'); ?>">
+                <button class="fr-icon-btn" id="frRefresh" title="<?php echo htmlspecialchars($strings['refresh'], ENT_QUOTES, 'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars($strings['refresh'], ENT_QUOTES, 'UTF-8'); ?>">
                     <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
                 </button>
             </div>

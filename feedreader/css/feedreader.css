@@ -517,7 +517,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 14px!important;
   color: var(--fr-accent);
   font-size: 12px;
   font-weight: 600;
@@ -675,7 +675,7 @@
     display: none;
   }
   .fr-article {
-    padding-top: 48px;
+    padding-top: 28px;
   }
 }
 

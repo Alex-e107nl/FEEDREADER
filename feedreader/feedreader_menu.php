@@ -157,6 +157,16 @@ foreach($feedReader->feedList as $frID => $feed)
 	}
 }
 
+// Some feeds were served stale (past their update interval): fire a single
+// fire-and-forget request so they are refreshed for the next page view. The
+// endpoint only re-fetches feeds whose interval has passed, and this request
+// never blocks or changes the current page.
+if (!empty($feedReader->staleFeeds))
+{
+	$frRefreshUrl = e_PLUGIN_ABS.'feedreader/feedreader_refresh.php';
+	$text .= "<script>(function(){try{window.fetch('".$frRefreshUrl."', {cache:'no-store'}).catch(function(){});}catch(e){}})();</script>";
+}
+
 if($text)
 {
 	global $ns;

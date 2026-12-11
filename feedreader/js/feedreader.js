@@ -213,7 +213,7 @@
     html +=
       '<div class="fr-sidebar-foot">' +
         '<span class="fr-keys"><kbd>J</kbd> <kbd>K</kbd> <kbd>/</kbd></span>' +
-        '<button class="fr-icon-btn" id="frTheme" aria-label="' + escapeHtml(S.toggleTheme) + '">' +
+        '<button class="fr-icon-btn" id="frTheme" title="' + escapeHtml(S.toggleTheme) + '" aria-label="' + escapeHtml(S.toggleTheme) + '">' +
           icon(state.theme === 'dark' ? 'moon' : state.theme === 'light' ? 'sun' : 'circle-half-stroke') +
         '</button>' +
       '</div>';
@@ -238,7 +238,7 @@
           '<span class="fr-item-title">' + escapeHtml(item.title) + '</span>' +
           '<span class="fr-item-summary">' + escapeHtml(item.summary) + '</span>' +
         '</button>' +
-        '<button class="fr-item-star' + (item.starred ? ' is-on' : '') + '" data-star="' + item.id + '" aria-pressed="' + item.starred + '" aria-label="' + escapeHtml(item.starred ? S.starOff : S.starOn) + '">' +
+        '<button class="fr-item-star' + (item.starred ? ' is-on' : '') + '" data-star="' + item.id + '" aria-pressed="' + item.starred + '" title="' + escapeHtml(item.starred ? S.starOff : S.starOn) + '" aria-label="' + escapeHtml(item.starred ? S.starOff : S.starOn) + '">' +
           icon('star') +
         '</button>' +
       '</li>'
@@ -273,12 +273,12 @@
     }
     return (
       '<div class="fr-reader-bar">' +
-        '<button class="fr-icon-btn fr-only-narrow" id="frToList" aria-label="' + escapeHtml(S.backToArticles) + '">' + icon('arrow-left') + '</button>' +
+        '<button class="fr-icon-btn fr-only-narrow" id="frToList" title="' + escapeHtml(S.backToArticles) + '" aria-label="' + escapeHtml(S.backToArticles) + '">' + icon('arrow-left') + '</button>' +
         '<span class="fr-spacer"></span>' +
-        '<button class="fr-icon-btn" data-toggle-read="' + item.id + '" aria-label="' + escapeHtml(item.read ? S.markUnreadAl : S.markReadAl) + '">' +
+        '<button class="fr-icon-btn" data-toggle-read="' + item.id + '" title="' + escapeHtml(item.read ? S.markUnreadAl : S.markReadAl) + '" aria-label="' + escapeHtml(item.read ? S.markUnreadAl : S.markReadAl) + '">' +
           icon(item.read ? 'circle' : 'circle-check') +
         '</button>' +
-        '<button class="fr-icon-btn fr-item-star' + (item.starred ? ' is-on' : '') + '" data-star="' + item.id + '" aria-pressed="' + item.starred + '" aria-label="' + escapeHtml(item.starred ? S.starOff : S.starOn) + '" style="position:static;opacity:1">' +
+        '<button class="fr-icon-btn fr-item-star' + (item.starred ? ' is-on' : '') + '" data-star="' + item.id + '" aria-pressed="' + item.starred + '" title="' + escapeHtml(item.starred ? S.starOff : S.starOn) + '" aria-label="' + escapeHtml(item.starred ? S.starOff : S.starOn) + '" style="position:static;opacity:1">' +
           icon('star') +
         '</button>' +
       '</div>' +
@@ -397,13 +397,43 @@
     setState({});
   }
 
+  /* ---------- Background refresh ----------
+   * When the server reported stale feeds (past their update interval) the
+   * payload includes FR.refresh: the URL of a tiny endpoint that re-fetches
+   * them. On page load we fire it once, fire-and-forget; the manual refresh
+   * button waits for it and then reloads. Neither ever blocks the visitor. */
+  var refreshUrl = (FR.refresh && FR.refresh.url) ? FR.refresh.url : '';
+
+  function requestRefresh(signal) {
+    if (!refreshUrl || typeof window.fetch !== 'function') {
+      return Promise.resolve();
+    }
+    return window.fetch(refreshUrl, { cache: 'no-store', signal: signal })
+      .catch(function () { /* never surface refresh errors to the visitor */ });
+  }
+
   function refresh() {
     if (state.refreshing) return;
     setState({ refreshing: true });
-    // The server re-fetches feeds that are past their update interval; a short
-    // delay keeps the skeleton visible, then we reload fresh data.
+
+    var done = false;
+    var finish = function () {
+      if (!done) { done = true; window.location.reload(); }
+    };
+
+    if (!refreshUrl || typeof window.fetch !== 'function') {
+      // No endpoint in the payload: just reload (old behaviour).
+      window.setTimeout(finish, 600);
+      return;
+    }
+
+    // Short delay so the busy state is visible; abort + hard cap guarantee
+    // the reload happens even if a slow feed stalls the endpoint.
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    if (ctrl) { window.setTimeout(function () { ctrl.abort(); }, 30000); }
     window.setTimeout(function () {
-      window.location.reload();
+      requestRefresh(ctrl ? ctrl.signal : undefined).then(finish);
+      window.setTimeout(finish, 30000);
     }, 600);
   }
 
@@ -480,6 +510,12 @@
     }
 
     render();
+
+    // Some feeds were served stale (server-reported): refresh them in the
+    // background so the next page view is up to date. Never blocks.
+    if (refreshUrl && FR.refresh && FR.refresh.stale && FR.refresh.stale.length) {
+      requestRefresh();
+    }
 
     // Opened from a menu deep link (?feed=ID&item=<id>): go straight to the article
     if (FR.preselectItem && activeById(FR.preselectItem)) {
