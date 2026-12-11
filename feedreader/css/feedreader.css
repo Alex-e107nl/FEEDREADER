@@ -116,8 +116,8 @@
 /* Inline SVG icons (replaces Font Awesome): size follows the surrounding
  * font-size (1em), colour follows currentColor - theme-safe everywhere. */
 .fr-ic {
-  width: 1em;
-  height: 1em;
+  width: 1.3em;
+  height: 1.3em;
   flex: none;
 }
 
@@ -238,7 +238,7 @@
   border-radius: 5px;
   background: var(--fr-surface);
   font-family: var(--fr-ui);
-  font-size: 10px;
+  font-size: 12pt;
 }
 
 /* ---------- List (pane 2) ---------- */
