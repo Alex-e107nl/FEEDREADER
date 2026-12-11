@@ -52,6 +52,9 @@ column on phones.
   images/links are re-based to the source website.
 - **Languages** — English + Dutch (flat language files with English fallback,
   easy to extend).
+- **Zero icon dependencies** — all icons are inline SVG (Lucide-style strokes)
+  baked into the markup: no Font Awesome or icon-font loading, they render
+  identically on every theme and inherit the reader's colors.
 
 ## Requirements
 
@@ -60,7 +63,6 @@ column on phones.
 - A **Bootstrap 5.3** based theme (required for the
   "Follow the website (Bootstrap 5)" theme mode; any other theme simply keeps
   the reader's default palette)
-- Font Awesome (loaded by e107 by default)
 
 ## Installation
 
@@ -171,6 +173,17 @@ Copyright alex. Licensed under the GPL
 (<http://www.gnu.org/licenses/gpl.txt>).
 
 ## Changelog
+
+### 1.4.3 (2026-12-11)
+
+- **All icons are now inline SVG** (Lucide-style strokes) — the plugin no
+  longer depends on Font Awesome. On themes without it (or with an older
+  version) the icons used to disappear or look broken; they now render
+  identically everywhere, inherit the reader's colors automatically
+  (`currentColor`) and scale with the surrounding text size. Starred items
+  show a filled star, unstarred an outlined one. The complete set (16 icons:
+  navigation, refresh, search, mark-read/unread, star, theme cycle,
+  newspaper, source link, empty states) ships inside the plugin.
 
 ### 1.4.2 (2026-12-11)
 

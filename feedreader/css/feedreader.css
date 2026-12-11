@@ -113,6 +113,14 @@
   gap: 10px;
   padding: 20px var(--fr-space) 14px;
 }
+/* Inline SVG icons (replaces Font Awesome): size follows the surrounding
+ * font-size (1em), colour follows currentColor - theme-safe everywhere. */
+.fr-ic {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
 .fr-brand-mark {
   display: grid;
   place-items: center;
@@ -172,7 +180,7 @@
   color: var(--fr-accent);
   font-weight: 600;
 }
-.fr-nav-item i {
+.fr-nav-item .fr-ic {
   font-size: 15px;
   justify-self: center;
 }
@@ -292,7 +300,7 @@
   opacity: 0.5;
   cursor: progress;
 }
-.fr-icon-btn.is-busy i {
+.fr-icon-btn.is-busy .fr-ic {
   animation: fr-spin 900ms linear infinite;
 }
 @keyframes fr-spin {
@@ -314,7 +322,7 @@
   border-color: var(--fr-accent);
   box-shadow: 0 0 0 3px var(--fr-accent-soft);
 }
-.fr-search i {
+.fr-search .fr-ic {
   font-size: 14px;
   color: var(--fr-ink-3);
 }
@@ -367,7 +375,7 @@
   border-color: transparent;
   background: transparent;
 }
-.fr-pill-ghost i {
+.fr-pill-ghost .fr-ic {
   font-size: 12px;
 }
 
@@ -479,9 +487,9 @@
 .fr-item-star.is-on {
   color: var(--fr-star);
 }
-.fr-item-star[aria-pressed="true"] i,
-.fr-item-star.is-on i {
-  -webkit-text-fill-color: var(--fr-star);
+.fr-item-star[aria-pressed="true"] .fr-ic,
+.fr-item-star.is-on .fr-ic {
+  fill: var(--fr-star);
 }
 .fr-skeleton {
   height: 78px;
@@ -626,7 +634,7 @@
   color: #fff;
   transform: translateY(-1px);
 }
-.fr-source-link i {
+.fr-source-link .fr-ic {
   font-size: 14px;
 }
 
@@ -640,7 +648,7 @@
   color: var(--fr-ink-3);
   text-align: center;
 }
-.fr-empty i {
+.fr-empty .fr-ic {
   font-size: 30px;
 }
 .fr-empty h3 {

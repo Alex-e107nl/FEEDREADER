@@ -142,6 +142,20 @@ if (e107::getPlugConfig('feedreader')->get('feedreader_theme') == 'bootstrap')
 
 require_once(HEADERF);
 
+/* Inline SVG icons (Lucide-style strokes; same look as the icon set in
+ * js/feedreader.js). No Font Awesome dependency - they render on any
+ * theme, inherit currentColor and scale with font-size (.fr-ic CSS). */
+$frIcons = array(
+    'arrow-left'        => '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+    'rotate-right'      => '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
+    'magnifying-glass'  => '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/>',
+    'check-double'      => '<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>',
+);
+$frIcon = function ($name) use ($frIcons)
+{
+    return '<svg class="fr-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'.$frIcons[$name].'</svg>';
+};
+
 ob_start();
 ?>
 
@@ -155,19 +169,19 @@ ob_start();
         <header class="fr-list-head">
             <div class="fr-list-head-top">
                 <button class="fr-icon-btn fr-only-narrow" id="frToFeeds" title="<?php echo htmlspecialchars($strings['backToSources'], ENT_QUOTES, 'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars($strings['backToSources'], ENT_QUOTES, 'UTF-8'); ?>">
-                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                    <?php echo $frIcon('arrow-left'); ?>
                 </button>
                 <div class="fr-list-title-wrap">
                     <h1 class="fr-list-title" id="frListTitle"><?php echo htmlspecialchars($strings['allItems'], ENT_QUOTES, 'UTF-8'); ?></h1>
                     <p class="fr-list-sub" id="frListSub"></p>
                 </div>
                 <button class="fr-icon-btn" id="frRefresh" title="<?php echo htmlspecialchars($strings['refresh'], ENT_QUOTES, 'UTF-8'); ?>" aria-label="<?php echo htmlspecialchars($strings['refresh'], ENT_QUOTES, 'UTF-8'); ?>">
-                    <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                    <?php echo $frIcon('rotate-right'); ?>
                 </button>
             </div>
 
             <div class="fr-search">
-                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <?php echo $frIcon('magnifying-glass'); ?>
                 <input id="frSearch" type="search"
                        placeholder="<?php echo htmlspecialchars($strings['search'], ENT_QUOTES, 'UTF-8'); ?>"
                        aria-label="<?php echo htmlspecialchars($strings['search'], ENT_QUOTES, 'UTF-8'); ?>"
@@ -179,7 +193,7 @@ ob_start();
                 <button class="fr-pill" role="tab" aria-selected="false" data-filter="unread"><?php echo htmlspecialchars($strings['filterUnread'], ENT_QUOTES, 'UTF-8'); ?></button>
                 <button class="fr-pill" role="tab" aria-selected="false" data-filter="starred"><?php echo htmlspecialchars($strings['filterStarred'], ENT_QUOTES, 'UTF-8'); ?></button>
                 <button class="fr-pill fr-pill-ghost" id="frMarkAll" title="<?php echo htmlspecialchars($strings['markRead'], ENT_QUOTES, 'UTF-8'); ?>">
-                    <i class="fa-solid fa-check-double" aria-hidden="true"></i>
+                    <?php echo $frIcon('check-double'); ?>
                 </button>
             </div>
         </header>
