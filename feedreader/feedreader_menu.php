@@ -42,6 +42,18 @@ $feedReader->readFeedList();
 $tp = e107::getParser();
 $text = '';
 
+/* Feed header styling (emitted once, before the first feed header).
+ * The image is a fixed small icon so ANY feed image size (logo, banner,
+ * square, tall) renders identically; the title sits beside it and wraps
+ * on narrow screens - no stacking needed. feedreader.css is not loaded
+ * in menu context, hence the scoped inline styles. */
+$frHeadCss = "<style>"
+	. ".fr-menu-head{display:flex;align-items:center;gap:10px;text-align:left;margin-bottom:10px}"
+	. ".fr-menu-head img{width:48px;height:48px;max-width:48px;max-height:48px;flex:0 0 auto;object-fit:contain;border-radius:4px}"
+	. ".fr-menu-head .fr-menu-head-title{min-width:0;overflow-wrap:break-word}"
+	. "</style>";
+$frHeadCssDone = false;
+
 /* Per-menu config from the Menu Manager (e_menu.php). $parm is an array
  * when rendered by the menu system, a query string for legacy menu parms /
  * {PLUGIN=feedreader/feedreader_menu|feedreader_id=2} shortcodes.
@@ -146,10 +158,24 @@ foreach($feedReader->feedList as $frID => $feed)
 		$foot .= "<a href='".htmlspecialchars($readerUrl, ENT_QUOTES, 'UTF-8')."'>".FRLF_31."</a>";
 	}
 
-	$text .= "<div style='text-align:left'>"
-		. ($feedImage !== '' ? "<div class='row d-flex align-items-center mb-2'> <div class='col-2'><img src='".htmlspecialchars($feedImage, ENT_QUOTES, 'UTF-8')."' alt='' style='' /><br /></div>" : '')
-		. "<div class='col-10'><b><a href='".$tp->toUrlAttribute($channelLink)."' rel='external'>".$channelTitle."</a></b></div></div></div>"
-		. "<table class='feedreader_menu_table' style='width:100%'>".$rows."</table>";
+	// Feed header: fixed-size image + title side by side in one flex row.
+	// Fixed icon (not Bootstrap cols) so big or small images never break
+	// the layout; on narrow screens the title simply wraps next to the icon.
+	if (!$frHeadCssDone)
+	{
+		$text .= $frHeadCss;
+		$frHeadCssDone = true;
+	}
+	$head = "<div class='fr-menu-head'>";
+	if ($feedImage !== '')
+	{
+		$head .= "<img src='".htmlspecialchars($feedImage, ENT_QUOTES, 'UTF-8')."' alt='' />";
+	}
+	$head .= "<div class='fr-menu-head-title'><b><a href='".$tp->toUrlAttribute($channelLink)."' rel='external'>".$channelTitle."</a></b></div>"
+		. "</div>";
+
+	$text .= "<div style='text-align:left'>".$head
+		. "<table class='feedreader_menu_table' style='width:100%'>".$rows."</table></div>";
 
 	if ($foot !== '')
 	{

@@ -25,6 +25,15 @@ column on phones.
 - **Read & starred per visitor** — reading and star state is stored in the
   visitor's browser (`localStorage`), no database writes, nothing shared
   between visitors.
+- **Starred articles saved in the database ("read later")** — for logged-in
+  users, stars are additionally stored server-side with a snapshot of the
+  article (title, link, body). Starred articles stay readable in a *Saved
+  articles* section even after the feed has rotated them out; unstarring
+  removes the snapshot. Anonymous visitors keep the browser-local stars.
+- **Save as news article** — admins with the news create/edit permission
+  can turn a starred article into a real, immediately published e107 news
+  item (cleaned content + source link, original date, your account as
+  author) with one click.
 - **Dates** — the article list is sorted newest first and every article shows
   its publication date (list + article view, with a friendly "x hours ago"
   style).
@@ -108,7 +117,9 @@ Deep links: `feedreader.php?feed=ID` opens a specific feed, and
    feed for that menu instance (default: all feeds active in the menu).
 3. The menu shows the channel image, the channel title (linking to the
    source), the feed items (up to the configured number) and a *Last updated:*
-   footer with an *Open in reader* link.
+   footer with an *Open in reader* link. The channel image is displayed as a
+   fixed 48×48 icon next to the title, so any feed image size renders
+   cleanly and the title wraps (instead of stacking) on narrow screens.
 
 Feeds set to *In reader only* do not appear in "all feeds" menus, but can be
 selected explicitly through the per-menu parameter and link deep into the
@@ -160,6 +171,57 @@ Copyright alex. Licensed under the GPL
 (<http://www.gnu.org/licenses/gpl.txt>).
 
 ## Changelog
+
+### 1.4.1 (2026-12-11)
+
+- **Menu widget: feed header layout fixed** — the channel image is now a
+  fixed 48×48 icon (aspect ratio preserved, never stretched) with the feed
+  title beside it in one flex row, for every feed regardless of image size.
+  Large feed images no longer break the layout; on narrow screens the title
+  simply wraps next to the icon instead of stacking.
+- **Fixed: "save as news article" items invisible on the news front page.**
+  Saved news items now get `news_class = '0'` (Everybody) and
+  `news_render_type = '0'`. Empty values were skipped by the news plugin's
+  front-page filters, so items appeared on the category list page but not on
+  `/news`. (Items saved by 1.4.0 with an image did show up; imageless ones
+  did not.)
+
+### 1.4.0 (2026-12-11)
+
+- **"Save as news article"** — turn a **starred** article into a real e107
+  news item with one click (newspaper icon in the article toolbar). The
+  article is created **published immediately** through e107's own
+  `news::submit_item()` (SEF url, dupe check, admin log, events and cache
+  clearing all behave like the news admin), with the cleaned feed content,
+  a source link appended to the body, the original publication date, and
+  your account as author. It lands in the site's first news category.
+- **Permission gated**: the button is only shown — and the endpoint only
+  accepts requests — for logged-in users with the news admin permissions
+  (`H|H0|H1`, i.e. create/edit news, exactly the codes the news admin area
+  uses). Everyone else never sees the option. CSRF-protected like the star
+  endpoint; title/body/summary are re-sanitised and length-capped
+  server-side.
+- Languages: new `FRLF_36`–`FRLF_38` (button / success / failure), EN + NL.
+
+### 1.3.0 (2026-12-11)
+
+- **Starred articles kept in the database (read later)** — for logged-in users
+  only. Starring an article stores a sanitised content snapshot (title, link,
+  summary, body, author) in the new `feedreader_starred` table, so starred
+  articles stay available under a *Saved articles* section (pseudo-feed, shown
+  first) even after the source feed has rotated them out. Unstarring deletes
+  the snapshot.
+- The table is created automatically on first use (`CREATE TABLE IF NOT EXISTS`)
+  — no manual SQL needed, also for manual file-copy installs. The installer
+  creates it via the updated `feedreader_sql.php` for fresh installs.
+- Star/unstar is posted to a new `feedreader_star.php` endpoint: **logged-in
+  users only** (`USERID` gate) and **CSRF-protected** (`getFormToken()` /
+  `checkFormToken()`). The server re-sanitises and length-caps every field —
+  the client is not trusted.
+- The reader shows the database star state for logged-in users (server flag
+  wins); read state stays browser-local for everyone. Anonymous visitors are
+  completely unchanged (browser `localStorage` stars, no server writes).
+- Languages: new `FRLF_35` ("Saved articles" / "Bewaarde artikelen").
 
 ### 1.2.1 (2026-12-10)
 

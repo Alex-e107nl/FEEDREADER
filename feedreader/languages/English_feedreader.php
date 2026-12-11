@@ -36,4 +36,8 @@ return [
     'FRLF_32' => "Feeds",
     'FRLF_33' => "Select feed",
     'FRLF_34' => "All feeds",
+    'FRLF_35' => "Saved articles",
+    'FRLF_36' => "Save as news article",
+    'FRLF_37' => "Saved as news article",
+    'FRLF_38' => "Could not save as news article",
 ];

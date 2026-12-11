@@ -40,6 +40,7 @@ class feedreaderClass
 	var $truncateCount;					// Number of characters to show in feeds in menus
 	var $truncateMore;					// '...more' string
 	var $staleFeeds = array();			// Feed IDs that were served stale this request (need a background refresh)
+	var $starredTableReady = FALSE;		// True once the feedreader_starred table is known to exist
 
 	// Colour palette assigned to feeds in the reader (cycled)
 	var $palette = array(
@@ -323,13 +324,295 @@ class feedreaderClass
 	 * 'refresh' is only present when one or more feeds were served stale; the
 	 * page JS then fires 'url' once, fire-and-forget, to update them.
 	 */
+	/**
+	 * Make sure the feedreader_starred table exists. Needed because the
+	 * plugin may have been installed by manual file copy (no plugin-manager
+	 * SQL run). CREATE TABLE IF NOT EXISTS is cheap; we run it at most once
+	 * per request ($starredTableReady) and only for logged-in users.
+	 */
+	private function ensureStarredTable()
+	{
+		if ($this->starredTableReady === TRUE)
+		{
+			return TRUE;
+		}
+
+		$prefix = defined('MPREFIX') ? MPREFIX : 'e107_';
+		$sql = 'CREATE TABLE IF NOT EXISTS `'.$prefix."feedreader_starred` (\n"
+			."  `starred_id` int(10) unsigned NOT NULL auto_increment,\n"
+			."  `feedreader_user` int(10) unsigned NOT NULL default '0',\n"
+			."  `item_id` char(32) NOT NULL default '',\n"
+			."  `feed_id` int(10) unsigned NOT NULL default '0',\n"
+			."  `title` varchar(255) NOT NULL default '',\n"
+			."  `link` varchar(500) NOT NULL default '',\n"
+			."  `summary` text NOT NULL,\n"
+			."  `body` longtext NOT NULL,\n"
+			."  `author` varchar(150) NOT NULL default '',\n"
+			."  `at` int(10) unsigned NOT NULL default '0',\n"
+			."  `starred_at` int(10) unsigned NOT NULL default '0',\n"
+			."  PRIMARY KEY (`starred_id`),\n"
+			."  UNIQUE KEY `user_item` (`feedreader_user`, `item_id`),\n"
+			."  KEY `user_starred` (`feedreader_user`, `starred_at`)\n"
+			.") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci";
+
+		$db = e107::getDb();
+		$this->starredTableReady = ($db->db_Query($sql) !== FALSE);
+
+		return $this->starredTableReady;
+	}
+
+	/**
+	 * Starred items for a logged-in user, keyed by item id (used to flag
+	 * items in the regular feeds). Ordered newest-star first.
+	 *
+	 * @param int $uid
+	 * @return array item_id => row
+	 */
+	public function getStarredForUser($uid)
+	{
+		$uid = (int) $uid;
+		$out = array();
+		if ($uid < 1 || !$this->ensureStarredTable())
+		{
+			return $out;
+		}
+
+		// NOTE: select('*') - the qualified form 'feedreader_starred.*'
+		// silently returns no rows through the real QueryBuilder.
+		$rows = e107::getDb()->createQueryBuilder()
+			->select('*')
+			->from('feedreader_starred')
+			->where('feedreader_user', $uid)
+			->fetchAll();
+
+		if (is_array($rows))
+		{
+			foreach ($rows as $row)
+			{
+				$itemId = isset($row['item_id']) ? (string) $row['item_id'] : '';
+				if (preg_match('/^[a-f0-9]{32}$/', $itemId))
+				{
+					$out[$itemId] = $row;
+				}
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Star / unstar an item for a logged-in user.
+	 *
+	 * The client is untrusted: every field is re-sanitised and length-capped
+	 * server-side before it touches the database. A "star" deletes any
+	 * existing row first and inserts a fresh one (which also bumps the
+	 * star timestamp so "read later" stays newest-first).
+	 *
+	 * @param int    $uid     logged-in user id (>= 1)
+	 * @param string $itemId  32-char hex item id
+	 * @param string $action  'star' or 'unstar'
+	 * @param array  $item    client-supplied snapshot: title, link, summary, body, author, at, feedId
+	 * @return bool TRUE on success
+	 */
+	public function setStarred($uid, $itemId, $action, $item)
+	{
+		$uid = (int) $uid;
+		$itemId = (string) $itemId;
+		$action = (string) $action;
+
+		if ($uid < 1 || !preg_match('/^[a-f0-9]{32}$/', $itemId))
+		{
+			return FALSE;
+		}
+		if ($action !== 'star' && $action !== 'unstar')
+		{
+			return FALSE;
+		}
+		if (!is_array($item))
+		{
+			$item = array();
+		}
+
+		if (!$this->ensureStarredTable())
+		{
+			return FALSE;
+		}
+
+		$qb = e107::getDb()->createQueryBuilder();
+
+		if ($action === 'unstar')
+		{
+			return (bool) $qb->delete('feedreader_starred')
+				->where('feedreader_user', $uid)
+				->where('item_id', $itemId)
+				->execute();
+		}
+
+		// --- star: build a sanitised snapshot ---------------------------------
+		$title   = mb_substr(trim(strip_tags((string) varset($item['title'], ''))), 0, 255);
+		$link    = mb_substr(trim(strip_tags((string) varset($item['link'], ''))), 0, 500);
+		$summary = mb_substr(trim(strip_tags((string) varset($item['summary'], ''))), 0, 600);
+		$author  = mb_substr(trim(strip_tags((string) varset($item['author'], ''))), 0, 150);
+		$at      = (isset($item['at']) && (int) $item['at'] > 0) ? (int) $item['at'] : 0;
+		$feedId  = (isset($item['feedId']) && (int) $item['feedId'] > 0) ? (int) $item['feedId'] : 0;
+
+		$body = $this->sanitizeHtml((string) varset($item['body'], ''));
+		if (strlen($body) > 100000)
+		{
+			$body = substr($body, 0, 100000);
+		}
+
+		// delete-then-insert: re-starring bumps starred_at (read-later order)
+		$qb->delete('feedreader_starred')
+			->where('feedreader_user', $uid)
+			->where('item_id', $itemId)
+			->execute();
+
+		$insert = e107::getDb()->createQueryBuilder()->insert('feedreader_starred');
+		$insert->values(array(
+			'feedreader_user' => $uid,
+			'item_id'         => $itemId,
+			'feed_id'         => $feedId,
+			'title'           => $title,
+			'link'            => $link,
+			'summary'         => $summary,
+			'body'            => $body,
+			'author'          => $author,
+			'at'              => $at,
+			'starred_at'      => time(),
+		));
+
+		return (bool) $insert->execute();
+	}
+
+	/**
+	 * Save a (starred) feed article as a real e107 news item, published
+	 * immediately. Only callers that passed the news permission check
+	 * (Admin permissions H|H0|H1) should reach this - the endpoint
+	 * feedreader_savearticle.php enforces that.
+	 *
+	 * The client is untrusted: title/body/summary are re-sanitised and
+	 * length-capped here. The write itself goes through e107's own
+	 * news::submit_item() so SEF urls, dupe checks, admin logging,
+	 * events and cache clearing all behave exactly like the news admin.
+	 *
+	 * @param array $item title, link, summary, body, at
+	 * @return int|FALSE new news_id or FALSE on failure
+	 */
+	public function saveItemAsNews($item)
+	{
+		if (!is_array($item))
+		{
+			return FALSE;
+		}
+
+		$title   = mb_substr(trim(strip_tags((string) varset($item['title'], ''))), 0, 255);
+		$link    = mb_substr(trim(strip_tags((string) varset($item['link'], ''))), 0, 500);
+		$summary = mb_substr(trim(strip_tags((string) varset($item['summary'], ''))), 0, 500);
+		$body    = $this->sanitizeHtml((string) varset($item['body'], ''));
+		if (strlen($body) > 100000)
+		{
+			$body = substr($body, 0, 100000);
+		}
+
+		if ($title === '' || $link === '')
+		{
+			return FALSE;
+		}
+
+		// First news category (lowest id). If the site has no categories
+		// there is nowhere to put the article - fail cleanly.
+		$cats = e107::getDb()->createQueryBuilder()
+			->select('*')
+			->from('news_category')
+			->orderBy('category_id')
+			->fetchAll();
+
+		$catId = 0;
+		if (is_array($cats) && count($cats))
+		{
+			$catId = (int) $cats[0]['category_id'];
+		}
+		if ($catId < 1)
+		{
+			return FALSE;
+		}
+
+		// Always credit the source in the article body.
+		$safeLink = htmlspecialchars($link, ENT_QUOTES, 'UTF-8');
+		if ($body !== '')
+		{
+			$body .= "\n";
+		}
+		$body .= '<p><em>Source: </em><a href="' . $safeLink . '" rel="nofollow noopener">' . $safeLink . '</a></p>';
+
+		// Keep the original publication date for chronology; publish now.
+		$at = (isset($item['at']) && (int) $item['at'] > 0) ? (int) $item['at'] : time();
+
+		if (!class_exists('news'))
+		{
+			require_once(e_HANDLER . 'news_class.php');
+		}
+		$model = new news;
+
+		$news = array(
+			'news_id'               => 0,
+			'news_title'            => $title,
+			'news_sef'              => '',						// submit_item generates it
+			'news_body'             => $body,
+			'news_extended'         => '',
+			'news_meta_keywords'    => '',
+			'news_meta_description' => $summary,
+			'news_datestamp'        => $at,
+			'news_author'           => 0,						// submit_item falls back to USERID
+			'news_category'         => $catId,
+			'news_allow_comments'   => 1,
+			'news_start'            => time(),					// published immediately
+			'news_end'              => 0,
+			// '0' = e107 user class "Everybody" - the same value the news
+			// admin form writes. An EMPTY string would make the front page
+			// membership filter skip the item (it shows in the category
+			// list, but not on the news front page).
+			'news_class'            => '0',
+			// '0' = default render type. The news front page only lists
+			// items whose render type contains '0' or '1'
+			// (FIND_IN_SET), so an empty string here would HIDE the item
+			// from the news front page entirely.
+			'news_render_type'      => '0',
+			'news_summary'          => $summary,
+			'news_thumbnail'        => '',
+			'news_sticky'           => 0,
+		);
+
+		$result = $model->submit_item($news);
+
+		if (is_array($result) && empty($result['error']) && !empty($result['news_id']))
+		{
+			return (int) $result['news_id'];
+		}
+
+		return FALSE;
+	}
+
 	function getAllFeedsJson()
 	{
 		$tp = e107::getParser();
 		$this->readFeedList();
 
+		// Starred-in-database is a logged-in-user feature. Anonymous visitors
+		// keep their browser-local stars, so NO 'starred' key is sent for
+		// them (the JS treats a missing key as "keep localStorage state";
+		// sending false would wipe their local stars).
+		$uid = (defined('USERID') && (int) USERID > 0) ? (int) USERID : 0;
+		$starredMap = array();
+		if ($uid > 0)
+		{
+			$starredMap = $this->getStarredForUser($uid);
+		}
+
 		$feeds = array();
 		$idx = 0;
+		$currentItemIds = array();	// every item id served in a real feed this request
 
 		foreach($this->feedList as $frID => $feed)
 		{
@@ -431,8 +714,9 @@ class feedreaderClass
 				}
 
 				$itemId = $this->itemId($frID, $item);
+				$currentItemIds[$itemId] = TRUE;
 
-				$items[] = array(
+				$out = array(
 					'id'      => $itemId,
 					'title'   => $title,
 					'link'    => $link,
@@ -441,6 +725,11 @@ class feedreaderClass
 					'author'  => $author,
 					'at'      => $at,
 				);
+				if ($uid > 0)
+				{
+					$out['starred'] = isset($starredMap[$itemId]);
+				}
+				$items[] = $out;
 			}
 
 			$feeds[] = array(
@@ -455,10 +744,69 @@ class feedreaderClass
 			);
 		}
 
+		// Logged-in users: archived stars. Any starred item that is no longer
+		// in a current feed (rotated out by the source) is shown in a
+		// pseudo-feed with id 0 ("Saved articles") from its stored snapshot,
+		// so "read later" keeps working after the feed moved on.
+		if ($uid > 0)
+		{
+			$saved = array();
+			foreach ($starredMap as $itemId => $row)
+			{
+				if (isset($currentItemIds[$itemId]))
+				{
+					continue;	// still in a live feed - flagged there instead
+				}
+				$saved[] = array(
+					'id'      => $itemId,
+					'title'   => (string) varset($row['title'], ''),
+					'link'    => (string) varset($row['link'], ''),
+					'summary' => (string) varset($row['summary'], ''),
+					'body'    => (string) varset($row['body'], ''),
+					'author'  => (string) varset($row['author'], ''),
+					'at'      => (int) varset($row['at'], 0),
+					'feedId'  => (int) varset($row['feed_id'], 0),
+					'starred' => TRUE,
+					'saved'   => TRUE,
+					'read'    => TRUE,	// archive always counts as read
+				);
+			}
+
+			if ($saved)
+			{
+				// newest-star first
+				usort($saved, function($a, $b) use ($starredMap)
+				{
+					$atA = isset($starredMap[$a['id']]['starred_at']) ? (int) $starredMap[$a['id']]['starred_at'] : 0;
+					$atB = isset($starredMap[$b['id']]['starred_at']) ? (int) $starredMap[$b['id']]['starred_at'] : 0;
+					return $atB <=> $atA;
+				});
+
+				$savedLabel = defined('FRLF_35') ? FRLF_35 : 'Saved articles';
+				array_unshift($feeds, array(
+					'id'          => 0,
+					'title'       => $savedLabel,
+					'description' => '',
+					'link'        => '',
+					'color'       => '#b45ae8',
+					'image'       => '',
+					'lastbuild'   => '',
+					'saved'       => TRUE,
+					'items'       => $saved,
+				));
+			}
+		}
+
 		$result = array(
 			'feeds' => $feeds,
 			'now'   => time(),
 		);
+
+		if ($uid > 0)
+		{
+			$result['user'] = $uid;
+			$result['starUrl'] = e_PLUGIN_ABS.'feedreader/feedreader_star.php';
+		}
 
 		// One or more feeds were served stale (past their update interval):
 		// tell the page's JS to fire a single fire-and-forget request that

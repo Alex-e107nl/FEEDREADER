@@ -26,6 +26,17 @@
 
   var S = FR.strings || {};
 
+  /* Logged-in user (stars kept in the database, synced via feedreader_star.php).
+   * Anonymous visitors (USER = 0) keep using localStorage as before. */
+  var USER = (FR.user && Number(FR.user)) || 0;
+  var CSRF = FR.csrf || '';
+  var STAR_URL = FR.starUrl || '';
+
+  /* "Save as news article" - only sent for logged-in admins with the
+   * news create/edit permission (server-side check, see feedreader.php). */
+  var CAN_POST_NEWS = !!FR.canPostNews;
+  var SAVE_URL = FR.saveArticleUrl || '';
+
   // Flatten items and attach their feedId
   var feeds = FR.feeds || [];
   var items = [];
@@ -46,8 +57,13 @@
 
   items.forEach(function (it) {
     var st = stateStore[it.id] || {};
-    it.read = !!st.read;
-    it.starred = !!st.starred;
+    // Read state is browser-local for everyone; saved archive items
+    // arrive pre-marked read from the server.
+    it.read = (typeof it.read !== 'undefined') ? !!it.read : !!st.read;
+    // Stars: for logged-in users the server flag wins when present;
+    // for anonymous visitors it is never sent (undefined) so the
+    // localStorage state is kept untouched.
+    it.starred = (USER > 0 && typeof it.starred !== 'undefined') ? !!it.starred : !!st.starred;
   });
 
   /* ---------- State ----------
@@ -96,7 +112,9 @@
   function unreadIn(list, feedId) {
     var n = 0;
     list.forEach(function (it) {
-      if (!it.read && (!feedId || it.feedId === feedId)) n++;
+      // feedId == null (undefined) = count everything; feed id 0 (the
+      // saved-articles pseudo-feed) must NOT fall through to "everything".
+      if (!it.read && (feedId == null || it.feedId === feedId)) n++;
     });
     return n;
   }
@@ -275,6 +293,11 @@
       '<div class="fr-reader-bar">' +
         '<button class="fr-icon-btn fr-only-narrow" id="frToList" title="' + escapeHtml(S.backToArticles) + '" aria-label="' + escapeHtml(S.backToArticles) + '">' + icon('arrow-left') + '</button>' +
         '<span class="fr-spacer"></span>' +
+        (CAN_POST_NEWS && item.starred
+          ? '<button class="fr-icon-btn" data-save-news="' + item.id + '" title="' + escapeHtml(item.asNews ? S.newsSaved : S.saveNews) + '" aria-label="' + escapeHtml(S.saveNews) + '" style="position:static;opacity:1"' + (item.asNews ? ' disabled' : '') + '>' +
+              icon('newspaper') +
+            '</button>'
+          : '') +
         '<button class="fr-icon-btn" data-toggle-read="' + item.id + '" title="' + escapeHtml(item.read ? S.markUnreadAl : S.markReadAl) + '" aria-label="' + escapeHtml(item.read ? S.markUnreadAl : S.markReadAl) + '">' +
           icon(item.read ? 'circle' : 'circle-check') +
         '</button>' +
@@ -375,7 +398,121 @@
   function toggleStar(id) {
     var it = activeById(id);
     if (!it) return;
-    setState({ items: patchItem(id, { starred: !it.starred }) });
+    var now = !it.starred;
+    // Optimistic update for everyone...
+    setState({ items: patchItem(id, { starred: now }) });
+    // ...logged-in users additionally sync to the database.
+    if (USER > 0) {
+      starSync(it, now);
+    }
+  }
+
+  /* Logged-in only: persist the star via feedreader_star.php. Reverts the
+   * optimistic change on failure so the UI never lies about what was saved. */
+  function starSync(it, now) {
+    if (!STAR_URL || typeof window.fetch !== 'function') return;
+    var payload = new URLSearchParams();
+    payload.set('csrf', CSRF);
+    payload.set('action', now ? 'star' : 'unstar');
+    payload.set('id', it.id);
+    payload.set('item', JSON.stringify({
+      title: it.title || '',
+      link: it.link || '',
+      summary: it.summary || '',
+      body: it.body || '',
+      author: it.author || '',
+      at: it.at || 0,
+      feedId: it.feedId || 0
+    }));
+    window.fetch(STAR_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: payload.toString(),
+      cache: 'no-store'
+    }).then(function (r) { return r.text(); }).then(function (txt) {
+      if (txt !== '1') { throw new Error('star rejected'); }
+      if (!now) { dropSavedItem(it.id); }
+    }).catch(function (err) {
+      console.warn('feedreader: star sync failed', err);
+      setState({ items: patchItem(it.id, { starred: !now }) });
+    });
+  }
+
+  /* Tiny non-blocking toast (no dependency on the site's CSS framework). */
+  function toast(msg, isErr) {
+    var el = document.createElement('div');
+    el.setAttribute('role', 'status');
+    el.textContent = msg;
+    el.style.cssText = 'position:fixed;bottom:1.25rem;left:50%;transform:translateX(-50%);z-index:3000;'
+      + 'padding:.55rem 1.1rem;border-radius:.5rem;color:#fff;font-size:.9rem;'
+      + 'background:' + (isErr ? '#b02a37' : '#1f9d55') + ';box-shadow:0 .35rem 1rem rgba(0,0,0,.25);'
+      + 'transition:opacity .4s;';
+    document.body.appendChild(el);
+    window.setTimeout(function () { el.style.opacity = '0'; }, 2600);
+    window.setTimeout(function () { if (el.parentNode) { el.parentNode.removeChild(el); } }, 3100);
+  }
+
+  /* Logged-in admins with news permission: turn a STARRED article into a
+   * real e107 news item (published immediately) via the endpoint. The
+   * button only exists for starred items and disappears after saving. */
+  function saveAsNews(id) {
+    var it = activeById(id);
+    if (!it || !it.starred || it.asNews) return;
+    if (!SAVE_URL || typeof window.fetch !== 'function') return;
+
+    // optimistic: disable the button while the request is in flight
+    setState({ items: patchItem(id, { asNews: true }) });
+
+    var payload = new URLSearchParams();
+    payload.set('csrf', CSRF);
+    payload.set('item', JSON.stringify({
+      title: it.title || '',
+      link: it.link || '',
+      summary: it.summary || '',
+      body: it.body || '',
+      at: it.at || 0
+    }));
+
+    window.fetch(SAVE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: payload.toString(),
+      cache: 'no-store'
+    }).then(function (r) { return r.text(); }).then(function (txt) {
+      // success = the new news_id (positive integer)
+      if (!/^[1-9][0-9]*$/.test(txt)) { throw new Error('save rejected'); }
+      toast(S.newsSaved);
+    }).catch(function (err) {
+      console.warn('feedreader: save as news failed', err);
+      setState({ items: patchItem(id, { asNews: false }) });
+      toast(S.newsSaveFailed, true);
+    });
+  }
+
+  /* A starred snapshot that lived only in the saved-articles pseudo-feed
+   * disappears from the list once unstared; drop the (now empty) pseudo-feed
+   * and leave the selection somewhere sane. */
+  function dropSavedItem(id) {
+    var wasSaved = false;
+    var sameCount = 0;
+    state.items.forEach(function (it) {
+      if (it.id === id) {
+        sameCount++;
+        if (it.feedId === 0) wasSaved = true;
+      }
+    });
+    if (!sameCount) return;
+    var remaining = state.items.filter(function (it) { return it.id !== id; });
+    state.items = remaining;
+    var patch = {};
+    if (wasSaved) {
+      var f = feedById(0);
+      if (f && f.items.filter(function (it) { return it.id !== id; }).length === 0) {
+        state.feeds = state.feeds.filter(function (fd) { return fd.id !== 0; });
+      }
+      if (state.selection === 0) patch.selection = 'all';
+    }
+    setState(patch);
   }
 
   function toggleRead(id) {
@@ -454,10 +591,12 @@
     var star = t.closest('[data-star]');
     var readToggle = t.closest('[data-toggle-read]');
     var filter = t.closest('[data-filter]');
+    var saveNews = t.closest('[data-save-news]');
 
     if (feed) setState({ selection: feed.getAttribute('data-feed') === 'all' ? 'all' : Number(feed.getAttribute('data-feed')), view: 'list' });
     if (item) openItem(item.getAttribute('data-item'));
     if (star) { event.stopPropagation(); toggleStar(star.getAttribute('data-star')); }
+    if (saveNews) { event.stopPropagation(); saveAsNews(saveNews.getAttribute('data-save-news')); }
     if (readToggle) toggleRead(readToggle.getAttribute('data-toggle-read'));
     if (filter) setState({ filter: filter.getAttribute('data-filter') });
     if (t.closest('#frMarkAll')) markAllRead();

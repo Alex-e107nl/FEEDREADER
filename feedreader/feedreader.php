@@ -89,9 +89,28 @@ $strings = array(
     'markReadAl'     => FRLF_22,
     'markUnreadAl'   => FRLF_23,
     'ago'            => FRLF_24,
+    'saveNews'       => FRLF_36,
+    'newsSaved'      => FRLF_37,
+    'newsSaveFailed' => FRLF_38,
 );
 
 $data['strings'] = $strings;
+
+/* Logged-in users: CSRF token for the star/unstar endpoint
+ * (getAllFeedsJson() only sets 'user' > 0 for logged-in users). */
+if (isset($data['user']) && (int) $data['user'] > 0)
+{
+    $data['csrf'] = e107::getSession()->getFormToken();
+
+    /* "Save as news article": only for admins with the news
+     * create/edit permission (same H|H0|H1 codes as the news admin).
+     * The endpoint feedreader_savearticle.php checks again. */
+    if (e107::getUser()->checkAdminPerms('H|H0|H1'))
+    {
+        $data['canPostNews']   = true;
+        $data['saveArticleUrl'] = e_PLUGIN_ABS.'feedreader/feedreader_savearticle.php';
+    }
+}
 
 /* Preselect a feed and/or item if the page was opened from the menu
  * (?feed=ID&item=<id>). Item ids are hex md5 hashes, strip anything else. */

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<e107Plugin name="Feed Reader" lan="LAN_PLUGIN_FEEDREADER_NAME" version="1.2.1" date="2026-12-10" compatibility="2.3.13" installRequired="true">
+<e107Plugin name="Feed Reader" lan="LAN_PLUGIN_FEEDREADER_NAME" version="1.4.1" date="2026-12-11" compatibility="2.3.13" installRequired="true">
 	<author name="alex" url="https://e107.org" email="noreply@e107.org" />
 	<description lan="LAN_PLUGIN_FEEDREADER_DESCRIPTION">This plugin will retrieve rss feeds from other websites and display them in a three pane reader.</description>
 	<category>content</category>

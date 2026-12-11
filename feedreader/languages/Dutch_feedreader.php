@@ -36,4 +36,8 @@ return [
     'FRLF_32' => "Feeds",
     'FRLF_33' => "Kies feed",
     'FRLF_34' => "Alle feeds",
+    'FRLF_35' => "Bewaarde artikelen",
+    'FRLF_36' => "Opslaan als nieuwsbericht",
+    'FRLF_37' => "Opgeslagen als nieuwsbericht",
+    'FRLF_38' => "Opslaan als nieuwsbericht mislukt",
 ];
