@@ -185,6 +185,9 @@ Copyright alex. Licensed under the GPL
   front-page filters, so items appeared on the category list page but not on
   `/news`. (Items saved by 1.4.0 with an image did show up; imageless ones
   did not.)
+- **Fixed: double border on the pane-2 search field.** Clicking the search
+  input drew both the wrapper's focus ring and the global keyboard-focus
+  outline around the input itself; now only the wrapper's single ring shows.
 
 ### 1.4.0 (2026-12-11)
 

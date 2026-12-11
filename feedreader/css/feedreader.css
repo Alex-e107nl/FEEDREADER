@@ -325,6 +325,14 @@
   background: none;
   outline: none;
 }
+/* The global ".fr-app :focus-visible" outline (higher specificity than
+ * ".fr-search input") would otherwise draw a second ring around the input
+ * inside the framed wrapper - two visible borders. Suppress it so only the
+ * wrapper's focus-within ring shows. */
+.fr-search input:focus,
+.fr-search input:focus-visible {
+  outline: none;
+}
 
 .fr-filters {
   display: flex;
