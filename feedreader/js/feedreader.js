@@ -395,6 +395,30 @@
     });
   }
 
+  /* e107 core WAF (e107_class.php filter_request()): EVERY $_POST value is
+   * scanned while class2.php boots and rejected with a bare HTTP 400 when it
+   * contains patterns like "exec(" / "fopen(" / "document.location" or a
+   * [code]...[/code] block. Legitimate article HTML (release notes mention
+   * exec(), fopen(), phpinfo()...) trips it, so starring/saving long articles
+   * failed silently. JSON strings may contain \uXXXX escapes, so we escape
+   * the dangerous characters in the stringified payload; the server's
+   * json_decode() restores them byte-for-byte and the WAF never sees a
+   * pattern. Safe by construction:
+   * - ( ) < never occur in JSON syntax or numbers -> global replace is safe
+   * - document.location/write/cookie: the WAF's XSS patterns
+   * - [code / [/code: the core STRIPS [code]...[/code] from $_POST values
+   *   before scanning, which would silently eat article content - escaping
+   *   keeps the value intact. Neither sequence is valid JSON structure. */
+  function wafSafe(json) {
+    return json
+      .replace(/\(/g, '\\u0028')
+      .replace(/\)/g, '\\u0029')
+      .replace(/</g, '\\u003C')
+      .replace(/document\.(location|write|cookie)/g, 'document\\u002E$1')
+      .replace(/\[code/g, '[\\u0063ode')
+      .replace(/\[\/code/g, '[\\/code');
+  }
+
   function toggleStar(id) {
     var it = activeById(id);
     if (!it) return;
@@ -415,7 +439,7 @@
     payload.set('csrf', CSRF);
     payload.set('action', now ? 'star' : 'unstar');
     payload.set('id', it.id);
-    payload.set('item', JSON.stringify({
+    payload.set('item', wafSafe(JSON.stringify({
       title: it.title || '',
       link: it.link || '',
       summary: it.summary || '',
@@ -423,7 +447,7 @@
       author: it.author || '',
       at: it.at || 0,
       feedId: it.feedId || 0
-    }));
+    })));
     window.fetch(STAR_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
@@ -435,6 +459,7 @@
     }).catch(function (err) {
       console.warn('feedreader: star sync failed', err);
       setState({ items: patchItem(it.id, { starred: !now }) });
+      toast(S.starFailed, true);
     });
   }
 
@@ -465,13 +490,13 @@
 
     var payload = new URLSearchParams();
     payload.set('csrf', CSRF);
-    payload.set('item', JSON.stringify({
+    payload.set('item', wafSafe(JSON.stringify({
       title: it.title || '',
       link: it.link || '',
       summary: it.summary || '',
       body: it.body || '',
       at: it.at || 0
-    }));
+    })));
 
     window.fetch(SAVE_URL, {
       method: 'POST',

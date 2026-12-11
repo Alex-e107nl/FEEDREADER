@@ -40,4 +40,5 @@ return [
     'FRLF_36' => "Opslaan als nieuwsbericht",
     'FRLF_37' => "Opgeslagen als nieuwsbericht",
     'FRLF_38' => "Opslaan als nieuwsbericht mislukt",
+    'FRLF_39' => "Ster kon niet worden opgeslagen",
 ];

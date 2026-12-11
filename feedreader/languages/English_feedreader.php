@@ -40,4 +40,5 @@ return [
     'FRLF_36' => "Save as news article",
     'FRLF_37' => "Saved as news article",
     'FRLF_38' => "Could not save as news article",
+    'FRLF_39' => "Star could not be saved",
 ];

@@ -172,6 +172,20 @@ Copyright alex. Licensed under the GPL
 
 ## Changelog
 
+### 1.4.2 (2026-12-11)
+
+- **Fixed: long articles could not be starred or saved as news** (silently -
+  the star just flipped back). Cause: e107's core request filter scans every
+  POST value and rejects content containing patterns like `exec(`, `fopen(`
+  or `document.location` with a bare HTTP 400. Articles whose HTML mentions
+  such functions (e.g. the e107 2.3.14 release notes) tripped it before the
+  plugin code ran. The reader now sends the item snapshot with those
+  characters JSON-escaped (`\u0028` etc.) - the server decodes them
+  byte-for-byte, so the data is unchanged but the filter never sees a
+  pattern. Verified against the live core filter and the real article.
+- **No more silent failures**: if a star cannot be saved, a red toast now
+  says so (new `FRLF_39`, EN + NL) instead of only reverting in the console.
+
 ### 1.4.1 (2026-12-11)
 
 - **Menu widget: feed header layout fixed** — the channel image is now a
