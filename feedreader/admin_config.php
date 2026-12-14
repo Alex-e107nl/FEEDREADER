@@ -168,8 +168,9 @@ class feedreader_ui extends e_admin_ui
 			// already set feedreader_timestamp = 0 for every save.
 			if($new_data['feedreader_url'] !== $old_data['feedreader_url'])
 			{
-				e107::getDb()->createQueryBuilder()->update('feedreader')->set('feedreader_data', '')
-					->where('feedreader_id', (int) $id)->execute();
+				// 'WHERE' goes INSIDE the data array - update()'s 3rd
+				// parameter is $debug, not a where clause.
+				e107::getDb()->update('feedreader', array('feedreader_data' => '', 'WHERE' => 'feedreader_id = '.(int) $id));
 			}
 		}
 
@@ -186,8 +187,8 @@ class feedreader_ui extends e_admin_ui
 			{
 				foreach ($selected as $copyId)
 				{
-					e107::getDb()->createQueryBuilder()->update('feedreader')->set('feedreader_timestamp', 0)
-						->where('feedreader_id', (int) $copyId)->execute();
+					// 'WHERE' inside the data array (3rd param is $debug!)
+					e107::getDb()->update('feedreader', array('feedreader_timestamp' => 0, 'WHERE' => 'feedreader_id = '.(int) $copyId));
 				}
 			}
 		}

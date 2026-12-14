@@ -174,6 +174,29 @@ Copyright alex. Licensed under the GPL
 
 ## Changelog
 
+### 1.4.5 (2026-12-14)
+
+- **Critical hotfix on 1.4.4:** classic `update()` takes its condition as a
+  `'WHERE'` key **inside** the data array; its third parameter is `$debug`,
+  not a where clause. The first 1.4.4 port passed the condition as a third
+  argument, so every feed refresh updated ALL feed rows with the same data.
+  All update calls now use the `'WHERE'` key, and the test mock mirrors the
+  real signature so a regression fails the harness.
+
+### 1.4.4 (2026-12-14)
+
+- **e107 v2.3.14 compatibility.** Two v2.4-only constructs are gone:
+  - All database access now uses the classic `select()`/`fetch()`/`insert()`/
+    `update()`/`delete()` API instead of `createQueryBuilder()` (which does
+    not exist before 2.4). Verified against the 2.3.14 source: every core
+    entry point the plugin uses exists there.
+  - All language files use the classic `define()` style instead of
+    `return [...]` — the 2.3.x language loader ignores array-returning
+    files, which would have left every `FRLF_*` constant undefined. Both
+    styles work on 2.4, the classic one works everywhere.
+- Unstar is now idempotent at the database level (removing a star that is
+  not stored is a success, not an error).
+
 ### 1.4.3 (2026-12-11)
 
 - **All icons are now inline SVG** (Lucide-style strokes) — the plugin no

@@ -41,18 +41,11 @@ class feedreader_menu
 		// from the DB as JSON strings, so '2' (string) is the form of the
 		// value the dropdown has to match.
 		$feeds = array('0' => FRLF_34);
-		$rows = e107::getDb()->createQueryBuilder()
-			->select('feedreader_id', 'feedreader_name')
-			->from('feedreader')
-			->where('feedreader_active', '>', 0)
-			->orderBy('feedreader_id')
-			->fetchAll();
-		if (is_array($rows))
+		$sql = e107::getDb();
+		$sql->select('feedreader', 'feedreader_id,feedreader_name', 'feedreader_active > 0 ORDER BY feedreader_id');
+		while ($row = $sql->fetch())
 		{
-			foreach ($rows as $row)
-			{
-				$feeds[(string) $row['feedreader_id']] = $row['feedreader_name'];
-			}
+			$feeds[(string) $row['feedreader_id']] = $row['feedreader_name'];
 		}
 
 		$fields['feedreader_id'] = array(

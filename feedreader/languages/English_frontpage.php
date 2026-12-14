@@ -3,7 +3,6 @@
  * e107 website system - English Language File.
  * Plugin: feedreader (front page)
  */
+if (!defined('e107_INIT')) { exit; }
 
-return [
-    'FRLF_25' => "main page",
-];
+define('FRLF_25', 'main page');

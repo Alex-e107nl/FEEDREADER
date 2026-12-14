@@ -78,8 +78,12 @@ class feedreaderClass
 		// bodies are loaded on demand by getFeed() via loadFeedData().
 		$fieldList = array('feedreader_id', 'feedreader_name', 'feedreader_url', 'feedreader_timestamp', 'feedreader_description', 'feedreader_image', 'feedreader_active', 'feedreader_updateint');
 
-		$rows = $sql->createQueryBuilder()->select($fieldList)->from('feedreader')
-			->where('feedreader_active', '>', 0)->fetchAll();		// Read in all the feedreader info on the first go
+		$rows = array();
+		$sql->select('feedreader', implode(',', $fieldList), 'feedreader_active > 0');
+		while ($row = $sql->fetch())
+		{
+			$rows[] = $row;
+		}
 
 		if ($rows)
 		{
@@ -197,13 +201,11 @@ class feedreaderClass
 			return;		// Already loaded (or just set by a fetch)
 		}
 
-		$data = e107::getDb()->createQueryBuilder()
-			->select(array('feedreader_data'))
-			->from('feedreader')
-			->where('feedreader_id', (int) $feedID)
-			->fetchOne();
+		$sql = e107::getDb();
+		$sql->select('feedreader', 'feedreader_data', 'feedreader_id = '.(int) $feedID);
+		$row = $sql->fetch();
 
-		$this->newsList[$feedID]['feedreader_data'] = (string) $data;
+		$this->newsList[$feedID]['feedreader_data'] = (is_array($row) && isset($row['feedreader_data'])) ? (string) $row['feedreader_data'] : '';
 	}
 
 
@@ -299,14 +301,14 @@ class feedreaderClass
 
 		if (count($dbData))
 		{
-			$qb = $sql->createQueryBuilder()->update('feedreader');
-
-			foreach($dbData as $col => $val)
-			{
-				$qb->set($col, $val);
-			}
-
-			if(false === $qb->where('feedreader_id', (int) $feedID)->execute())
+			// Classic API - available on e107 2.3.x and 2.4.x alike
+			// (QueryBuilder is 2.4-only and must not be used here).
+			// NOTE: update()'s third parameter is $debug, NOT a where
+			// clause - the condition goes as a 'WHERE' key INSIDE the
+			// data array. Without it the update hits EVERY row (this
+			// once overwrote all feeds with one feed's data).
+			$dbData['WHERE'] = 'feedreader_id = '.(int) $feedID;
+			if (false === $sql->update('feedreader', $dbData))
 			{
 				if (FEEDREADER_DEBUG) echo "Unable to save feed data in database.<br />";
 			}
@@ -377,23 +379,18 @@ class feedreaderClass
 			return $out;
 		}
 
-		// NOTE: select('*') - the qualified form 'feedreader_starred.*'
-		// silently returns no rows through the real QueryBuilder.
-		$rows = e107::getDb()->createQueryBuilder()
-			->select('*')
-			->from('feedreader_starred')
-			->where('feedreader_user', $uid)
-			->fetchAll();
+		// NOTE: classic select()/fetch() API - works on e107 2.3.x AND 2.4.x
+		// (the 2.4-only QueryBuilder silently returned no rows with the
+		// qualified 'feedreader_starred.*' form).
+		$sql = e107::getDb();
+		$sql->select('feedreader_starred', '*', 'feedreader_user = ' . (int) $uid);
 
-		if (is_array($rows))
+		while ($row = $sql->fetch())
 		{
-			foreach ($rows as $row)
+			$itemId = isset($row['item_id']) ? (string) $row['item_id'] : '';
+			if (preg_match('/^[a-f0-9]{32}$/', $itemId))
 			{
-				$itemId = isset($row['item_id']) ? (string) $row['item_id'] : '';
-				if (preg_match('/^[a-f0-9]{32}$/', $itemId))
-				{
-					$out[$itemId] = $row;
-				}
+				$out[$itemId] = $row;
 			}
 		}
 
@@ -438,14 +435,15 @@ class feedreaderClass
 			return FALSE;
 		}
 
-		$qb = e107::getDb()->createQueryBuilder();
+		$sql = e107::getDb();
+
+		// $itemId is validated 32-char hex above - safe to inline.
+		$delWhere = 'feedreader_user = ' . (int) $uid." AND item_id = '".$itemId."'";
 
 		if ($action === 'unstar')
 		{
-			return (bool) $qb->delete('feedreader_starred')
-				->where('feedreader_user', $uid)
-				->where('item_id', $itemId)
-				->execute();
+			// Deleting zero rows is a success: unstar is idempotent.
+			return ($sql->delete('feedreader_starred', $delWhere) !== FALSE);
 		}
 
 		// --- star: build a sanitised snapshot ---------------------------------
@@ -463,13 +461,9 @@ class feedreaderClass
 		}
 
 		// delete-then-insert: re-starring bumps starred_at (read-later order)
-		$qb->delete('feedreader_starred')
-			->where('feedreader_user', $uid)
-			->where('item_id', $itemId)
-			->execute();
+		$sql->delete('feedreader_starred', $delWhere);
 
-		$insert = e107::getDb()->createQueryBuilder()->insert('feedreader_starred');
-		$insert->values(array(
+		return (bool) $sql->insert('feedreader_starred', array(
 			'feedreader_user' => $uid,
 			'item_id'         => $itemId,
 			'feed_id'         => $feedId,
@@ -481,8 +475,6 @@ class feedreaderClass
 			'at'              => $at,
 			'starred_at'      => time(),
 		));
-
-		return (bool) $insert->execute();
 	}
 
 	/**
@@ -521,17 +513,19 @@ class feedreaderClass
 		}
 
 		// First news category (lowest id). If the site has no categories
-		// there is nowhere to put the article - fail cleanly.
-		$cats = e107::getDb()->createQueryBuilder()
-			->select('*')
-			->from('news_category')
-			->orderBy('category_id')
-			->fetchAll();
-
+		// there is nowhere to put the article - fail cleanly. Classic API
+		// (QueryBuilder is 2.4-only); the minimum is taken in PHP so no
+		// ORDER BY clause is needed.
+		$sql = e107::getDb();
 		$catId = 0;
-		if (is_array($cats) && count($cats))
+		$sql->select('news_category', 'category_id', '');
+		while ($row = $sql->fetch())
 		{
-			$catId = (int) $cats[0]['category_id'];
+			$cid = (int) $row['category_id'];
+			if ($cid > 0 && ($catId === 0 || $cid < $catId))
+			{
+				$catId = $cid;
+			}
 		}
 		if ($catId < 1)
 		{
