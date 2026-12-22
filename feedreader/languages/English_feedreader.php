@@ -41,3 +41,4 @@ define('FRLF_36', 'Save as news article');
 define('FRLF_37', 'Saved as news article');
 define('FRLF_38', 'Could not save as news article');
 define('FRLF_39', 'Star could not be saved');
+define('FRLF_40', 'All your starred articles - also while they are still in their feed');

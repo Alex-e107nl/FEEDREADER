@@ -27,9 +27,12 @@ column on phones.
   between visitors.
 - **Starred articles saved in the database ("read later")** — for logged-in
   users, stars are additionally stored server-side with a snapshot of the
-  article (title, link, body). Starred articles stay readable in a *Saved
-  articles* section even after the feed has rotated them out; unstarring
-  removes the snapshot. Anonymous visitors keep the browser-local stars.
+  article (title, link, body). A *Saved articles* section at the top of
+  pane 1 lists **all** starred articles — also while they are still in
+  their feed — and keeps them readable even after the feed has rotated
+  them out (from the stored snapshot). Unstarring removes the saved copy;
+  the article simply stays in its feed. Anonymous visitors keep the
+  browser-local stars.
 - **Save as news article** — admins with the news create/edit permission
   can turn a starred article into a real, immediately published e107 news
   item (cleaned content + source link, original date, your account as
@@ -96,7 +99,9 @@ A front page link (*Feed Reader*) is registered automatically.
 
 ## Using the reader
 
-- **Pane 1 (sources)** — the feeds active in the reader. The button at the
+- **Pane 1 (sources)** — the feeds active in the reader; for logged-in
+  users a *Saved articles* entry at the top lists all their starred
+  articles. The button at the
   top-right cycles the theme: *auto (follow the website) → light → dark*.
 - **Pane 2 (articles)** — all articles from the selected feed (or all feeds),
   sorted newest first, with publication date. Search box + All / Unread /
@@ -138,9 +143,9 @@ re-points the reader's variables at the standard Bootstrap 5 theme variables:
 
 | Reader variable | Bootstrap 5 variable |
 | --- | --- |
-| `--fr-paper` (app background) | `--bs-tertiary-bg` |
-| `--fr-surface` (panes) | `--bs-body-bg` |
-| `--fr-surface-2` (hover states) | `--bs-secondary-bg` |
+| `--fr-paper` (article list background) | `color-mix()` of `--bs-body-bg` + `--bs-body-color` (a subtle variation of the site background) |
+| `--fr-surface` (article pane) | `--bs-body-bg` |
+| `--fr-surface-2` (sources pane, hover states) | `color-mix()` of `--bs-body-bg` + `--bs-body-color` (a slightly stronger variation) |
 | `--fr-line` (borders) | `--bs-border-color` |
 | `--fr-ink` (text) | `--bs-body-color` |
 | `--fr-ink-2` (secondary text) | `--bs-secondary-color` |
@@ -149,6 +154,13 @@ re-points the reader's variables at the standard Bootstrap 5 theme variables:
 | `--fr-accent-soft` (tinted backgrounds) | `color-mix()` of `--bs-primary` + `--bs-body-bg` |
 | `--fr-star` (stars) | `--bs-warning` |
 | `--fr-ui` (font) | `--bs-body-font-family` |
+
+The two pane backgrounds are deliberately mixed from the site's own
+background instead of `--bs-secondary-bg`/`--bs-tertiary-bg`: some themes
+(such as Cetabler's slate) leave those two at neutral grey defaults, which
+would show up as grey/brown panes on an otherwise coloured site. Mixing
+with `--bs-body-color` keeps the theme's hue in both light and dark mode,
+and browsers without `color-mix()` fall back to the plain variables.
 
 Because all reader states (light and dark) map to the same variables, the
 reader **automatically follows the site theme**, including its light/dark
@@ -173,6 +185,55 @@ Copyright alex. Licensed under the GPL
 (<http://www.gnu.org/licenses/gpl.txt>).
 
 ## Changelog
+
+### 1.4.10 (2026-12-22)
+
+- **Fixed: a freshly starred article showed up without its star in
+  "Saved articles"** until the next page load. The saved copy was created
+  after the optimistic star patch, so it inherited the old (unstarred)
+  state; it now carries the new star immediately.
+
+### 1.4.9 (2026-12-22)
+
+- **Fixed: starred articles showed up twice in "All items".** Since 1.4.8 a
+  starred article exists twice in the data (its feed's copy + the *Saved
+  articles* copy). "All items" (and its unread counter) now de-duplicates
+  by article id and shows the live copy; the saved copy remains visible
+  when you are in the *Saved articles* view, where the duplicate is the
+  whole point.
+
+### 1.4.8 (2026-12-22)
+
+- **"Saved articles" now lists ALL starred articles**, not just the ones
+  that already rotated out of their feed. Starring an article puts it in
+  the *Saved articles* section immediately (it also stays in its own feed -
+  duplicates are intentional: it is a "read later" list). Starring no
+  longer requires a page reload; unstar removes only the saved copy, the
+  article stays in its feed. The sidebar entry got a tooltip explaining
+  what it is (new language key FRLF_40, English + Dutch).
+
+### 1.4.7 (2026-12-22)
+
+- **Fixed: "Saved articles" showed "Nothing here".** The archived items
+  carried their *original* feed id in a `feedId` field which overrode the
+  pseudo-feed's id (0) while the reader flattened the feeds, so selecting
+  "Saved articles" in pane 1 matched no items. The attribution now lives in
+  a separate `srcFeedId` field, the containing feed's id always wins, and
+  the item cards/reader still label archived articles with their original
+  feed. Re-starring an archived article keeps its original feed
+  attribution. New regression harness `test_savedfeed.js`.
+
+### 1.4.6 (2026-12-22)
+
+- **Theme mode ("Follow the website") colour fix.** Panes 1 and 2 used
+  Bootstrap's `--bs-secondary-bg` / `--bs-tertiary-bg`, which many themes
+  leave at their neutral grey defaults - on the Cetabler "slate" theme this
+  showed up as a muddy dark-brown background next to the slate-blue page.
+  Both panes are now derived from the site's own background colour
+  (`color-mix()` of `--bs-body-bg` with `--bs-body-color`), so they are
+  always true variations of pane 3 in any theme, light or dark. The warm
+  brown-tinted shadow was replaced with a neutral one. Browsers without
+  `color-mix()` keep the previous behaviour.
 
 ### 1.4.5 (2026-12-14)
 

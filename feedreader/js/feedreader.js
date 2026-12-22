@@ -37,12 +37,15 @@
   var CAN_POST_NEWS = !!FR.canPostNews;
   var SAVE_URL = FR.saveArticleUrl || '';
 
-  // Flatten items and attach their feedId
+  /* Flatten items and attach their feedId. The CONTAINING feed's id always
+   * wins (second argument): saved-articles items carry a 'srcFeedId' for
+   * source attribution, and an item-level 'feedId' must never override the
+   * pseudo-feed's 0 or the "Saved articles" selection would match nothing. */
   var feeds = FR.feeds || [];
   var items = [];
   feeds.forEach(function (feed) {
     (feed.items || []).forEach(function (it) {
-      items.push(Object.assign({ feedId: feed.id }, it));
+      items.push(Object.assign({}, it, { feedId: feed.id }));
     });
   });
 
@@ -111,10 +114,21 @@
 
   function unreadIn(list, feedId) {
     var n = 0;
+    if (feedId == null) {
+      // Count everything, but a starred article exists twice (its feed
+      // copy + the saved copy, same id) and must count only once.
+      var seen = {};
+      list.forEach(function (it) {
+        if (seen[it.id]) return;
+        seen[it.id] = true;
+        if (!it.read) n++;
+      });
+      return n;
+    }
     list.forEach(function (it) {
-      // feedId == null (undefined) = count everything; feed id 0 (the
-      // saved-articles pseudo-feed) must NOT fall through to "everything".
-      if (!it.read && (feedId == null || it.feedId === feedId)) n++;
+      // feed id 0 (the saved-articles pseudo-feed) counts its own copies
+      // only - it must NOT fall through to "everything".
+      if (!it.read && it.feedId === feedId) n++;
     });
     return n;
   }
@@ -132,6 +146,19 @@
       .filter(function (it) { return state.filter === 'unread' ? !it.read : true; })
       .filter(function (it) { return state.filter === 'starred' ? it.starred : true; })
       .filter(function (it) { return matchesQuery(it, state.query); });
+    if (state.selection === 'all') {
+      // "All items" shows each article ONCE: a starred article has two
+      // copies (its feed's + the saved pseudo-feed's, same id). Keep the
+      // live copy (freshest data, real feed attribution); archived
+      // articles only have the saved copy, so they still show up.
+      var byId = {};
+      list.forEach(function (it) {
+        var prev = byId[it.id];
+        if (!prev || (prev.feedId === 0 && it.feedId !== 0)) byId[it.id] = it;
+      });
+      list = [];
+      for (var k in byId) { list.push(byId[k]); }
+    }
     list.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
     return list;
   }
@@ -224,7 +251,8 @@
     var current = state.selection === feed.id;
     return (
       '<li>' +
-        '<button class="fr-nav-item' + (current ? ' is-active' : '') + '" data-feed="' + feed.id + '" aria-current="' + current + '">' +
+        '<button class="fr-nav-item' + (current ? ' is-active' : '') + '" data-feed="' + feed.id + '" aria-current="' + current + '"' +
+          (feed.saved && S.savedFeedTip ? ' title="' + escapeHtml(S.savedFeedTip) + '"' : '') + '>' +
           feedMark(feed) +
           '<span class="fr-nav-label">' + escapeHtml(feed.title) + '</span>' +
           (unread ? '<span class="fr-count">' + unread + '</span>' : '<span></span>') +
@@ -269,8 +297,19 @@
     return html;
   }
 
+  /* Source feed for the item card / reader header: prefer the stored
+   * source attribution (saved-articles archive), fall back to the
+   * containing feed. */
+  function sourceFeed(item) {
+    if (item.srcFeedId) {
+      var src = feedById(item.srcFeedId);
+      if (src) return src;
+    }
+    return feedById(item.feedId);
+  }
+
   function itemTemplate(item) {
-    var feed = feedById(item.feedId);
+    var feed = sourceFeed(item);
     var cls = 'fr-item';
     if (!item.read) cls += ' is-unread';
     if (item.id === state.activeId) cls += ' is-active';
@@ -314,7 +353,7 @@
     if (!item) {
       return emptyTemplate('book-open', S.noArticle, S.noArticleSub);
     }
-    var feed = feedById(item.feedId);
+    var feed = sourceFeed(item);
     var site = '';
     if (feed) {
       try { site = new URL(feed.link).hostname; } catch (e) { site = ''; }
@@ -476,7 +515,9 @@
       body: it.body || '',
       author: it.author || '',
       at: it.at || 0,
-      feedId: it.feedId || 0
+      // keep the ORIGINAL feed attribution when re-starring an archived
+      // saved-articles item (its containing feedId is the pseudo-feed 0)
+      feedId: it.srcFeedId || it.feedId || 0
     })));
     window.fetch(STAR_URL, {
       method: 'POST',
@@ -485,7 +526,7 @@
       cache: 'no-store'
     }).then(function (r) { return r.text(); }).then(function (txt) {
       if (txt !== '1') { throw new Error('star rejected'); }
-      if (!now) { dropSavedItem(it.id); }
+      if (now) { addSavedCopy(it, now); } else { dropSavedItem(it.id); }
     }).catch(function (err) {
       console.warn('feedreader: star sync failed', err);
       setState({ items: patchItem(it.id, { starred: !now }) });
@@ -544,30 +585,55 @@
     });
   }
 
-  /* A starred snapshot that lived only in the saved-articles pseudo-feed
-   * disappears from the list once unstared; drop the (now empty) pseudo-feed
-   * and leave the selection somewhere sane. */
+  /* "Saved articles" lists ALL starred items (v1.4.8): starring an item
+   * that is still in a live feed adds a local copy to the pseudo-feed so it
+   * appears immediately (the server sends it there on the next page load
+   * too). The copy carries feedId 0 (pseudo-feed) + srcFeedId (original
+   * feed, for the source label). */
+  function addSavedCopy(it, starred) {
+    if (it.feedId === 0) return; // already the saved copy itself
+    var has = false;
+    state.items.forEach(function (x) {
+      if (x.id === it.id && x.feedId === 0) has = true;
+    });
+    if (has) return;
+    if (!feedById(0)) {
+      state.feeds = [{
+        id: 0,
+        title: S.savedFeedTitle || 'Saved articles',
+        description: '', link: '', color: '#b45ae8', image: '', lastbuild: '',
+        saved: true,
+        items: []
+      }].concat(state.feeds);
+    }
+    // starred: the copy is created AFTER the optimistic patch (which only
+    // touched copies that existed at that moment), so it must carry the
+    // new star state itself - otherwise it shows up unstarred until reload.
+    var copy = Object.assign({}, it, { feedId: 0, saved: true, srcFeedId: it.feedId, starred: !!starred });
+    feedById(0).items.unshift(copy); // newest-star first, like the server order
+    state.items = state.items.concat([copy]);
+    setState({});
+  }
+
+  /* Unstarring removes the SAVED copy only - the item stays (unstarred) in
+   * its own live feed. When the pseudo-feed becomes empty it is dropped and
+   * the selection moves somewhere sane. */
   function dropSavedItem(id) {
     var wasSaved = false;
-    var sameCount = 0;
     state.items.forEach(function (it) {
-      if (it.id === id) {
-        sameCount++;
-        if (it.feedId === 0) wasSaved = true;
-      }
+      if (it.id === id && it.feedId === 0) wasSaved = true;
     });
-    if (!sameCount) return;
-    var remaining = state.items.filter(function (it) { return it.id !== id; });
-    state.items = remaining;
-    var patch = {};
-    if (wasSaved) {
-      var f = feedById(0);
-      if (f && f.items.filter(function (it) { return it.id !== id; }).length === 0) {
+    if (!wasSaved) return;
+    state.items = state.items.filter(function (it) { return !(it.id === id && it.feedId === 0); });
+    var f = feedById(0);
+    if (f) {
+      f.items = f.items.filter(function (it) { return it.id !== id; });
+      if (f.items.length === 0) {
         state.feeds = state.feeds.filter(function (fd) { return fd.id !== 0; });
+        if (state.selection === 0) { setState({ selection: 'all' }); return; }
       }
-      if (state.selection === 0) patch.selection = 'all';
     }
-    setState(patch);
+    setState({});
   }
 
   function toggleRead(id) {

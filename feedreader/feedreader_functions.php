@@ -606,7 +606,7 @@ class feedreaderClass
 
 		$feeds = array();
 		$idx = 0;
-		$currentItemIds = array();	// every item id served in a real feed this request
+		$liveItems = array();	// every item served in a real feed this request, by id
 
 		foreach($this->feedList as $frID => $feed)
 		{
@@ -708,7 +708,6 @@ class feedreaderClass
 				}
 
 				$itemId = $this->itemId($frID, $item);
-				$currentItemIds[$itemId] = TRUE;
 
 				$out = array(
 					'id'      => $itemId,
@@ -724,6 +723,7 @@ class feedreaderClass
 					$out['starred'] = isset($starredMap[$itemId]);
 				}
 				$items[] = $out;
+				$liveItems[$itemId] = $out;
 			}
 
 			$feeds[] = array(
@@ -738,18 +738,25 @@ class feedreaderClass
 			);
 		}
 
-		// Logged-in users: archived stars. Any starred item that is no longer
-		// in a current feed (rotated out by the source) is shown in a
-		// pseudo-feed with id 0 ("Saved articles") from its stored snapshot,
-		// so "read later" keeps working after the feed moved on.
+		// Logged-in users: the pseudo-feed with id 0 ("Saved articles") lists
+		// ALL of the user's starred items - the ones that are still in a live
+		// feed (reusing the live data, duplicates accepted by design) AND the
+		// ones that rotated out (from their stored snapshot, so "read later"
+		// keeps working after the feed moved on).
 		if ($uid > 0)
 		{
 			$saved = array();
 			foreach ($starredMap as $itemId => $row)
 			{
-				if (isset($currentItemIds[$itemId]))
+				if (is_array(varset($liveItems[$itemId], null)))
 				{
-					continue;	// still in a live feed - flagged there instead
+					// Still in a live feed: list the live item here too. No
+					// 'read' key - read state stays browser-local, same as the
+					// copy in its own feed.
+					$it = $liveItems[$itemId];
+					$it['srcFeedId'] = (int) varset($row['feed_id'], 0);
+					$saved[] = $it;
+					continue;
 				}
 				$saved[] = array(
 					'id'      => $itemId,
@@ -759,7 +766,13 @@ class feedreaderClass
 					'body'    => (string) varset($row['body'], ''),
 					'author'  => (string) varset($row['author'], ''),
 					'at'      => (int) varset($row['at'], 0),
-					'feedId'  => (int) varset($row['feed_id'], 0),
+					// Source attribution ONLY (which feed the article came
+					// from). Deliberately NOT called 'feedId': the JS
+					// flattening assigns feedId = the CONTAINING feed's id
+					// (0 = this pseudo-feed) and an item-level 'feedId'
+					// would override it - that made the "Saved articles"
+					// list render empty (feedId filter matched nothing).
+					'srcFeedId' => (int) varset($row['feed_id'], 0),
 					'starred' => TRUE,
 					'saved'   => TRUE,
 					'read'    => TRUE,	// archive always counts as read

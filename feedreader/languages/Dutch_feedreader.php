@@ -41,3 +41,4 @@ define('FRLF_36', 'Opslaan als nieuwsbericht');
 define('FRLF_37', 'Opgeslagen als nieuwsbericht');
 define('FRLF_38', 'Opslaan als nieuwsbericht mislukt');
 define('FRLF_39', 'Ster kon niet worden opgeslagen');
+define('FRLF_40', 'Alle artikelen die je hebt opgeslagen met een ster - ook zolang ze nog in hun feed staan');

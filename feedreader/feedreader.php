@@ -93,6 +93,8 @@ $strings = array(
     'newsSaved'      => FRLF_37,
     'newsSaveFailed' => FRLF_38,
     'starFailed'     => FRLF_39,
+    'savedFeedTip'   => FRLF_40,
+    'savedFeedTitle' => FRLF_35,
 );
 
 $data['strings'] = $strings;

@@ -26,6 +26,23 @@
   --fr-paper: var(--bs-tertiary-bg, #fbfaf8);
   --fr-surface: var(--bs-body-bg, #ffffff);
   --fr-surface-2: var(--bs-secondary-bg, #f2f0ec);
+
+  /* Panes 1 and 2 are *variations of the site's own background* instead of
+   * Bootstrap's --bs-secondary-bg / --bs-tertiary-bg. Those two are often
+   * left at their neutral grey defaults while a themed site (e.g. the
+   * Cetabler "slate" theme) colours everything else with a hue - neutral
+   * grey next to slate blue reads as a muddy brown. Mixing the body
+   * background with the body text colour keeps the exact hue of the theme
+   * in both light and dark mode (the mix darkens on light sites and
+   * lightens on dark sites, exactly like the original palette did).
+   * Browsers without color-mix() keep the plain variables above. */
+  --fr-paper: color-mix(in srgb, var(--bs-body-bg, #ffffff) 96%, var(--bs-body-color, #16151a));
+  --fr-surface-2: color-mix(in srgb, var(--bs-body-bg, #ffffff) 92%, var(--bs-body-color, #16151a));
+
+  /* Neutral shadow: the original one is warm (rgba(20,18,14)) and shows as
+   * a brown fringe on tinted (blue/slate) site backgrounds. */
+  --fr-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.28);
+
   --fr-line: var(--bs-border-color, #e6e2db);
   --fr-ink: var(--bs-body-color, #16151a);
   --fr-ink-2: var(--bs-secondary-color, #55525d);
