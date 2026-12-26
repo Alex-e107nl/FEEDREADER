@@ -186,6 +186,19 @@ Copyright alex. Licensed under the GPL
 
 ## Changelog
 
+### 1.4.11 (2026-12-26)
+
+- **WAF hardening: `$` is now escaped in star/save payloads.** Third-party
+  server firewalls (e.g. Comodo WAF on DirectAdmin hosts, rule 211230
+  "PHP Injection Attack") reject POST data containing `$_GET`/`$_POST`/
+  `$_SESSION` - and articles *about* security releases literally contain
+  those strings. With no literal `$` left in the payload, no `$_...`
+  pattern can match; `json_decode` restores the content byte-for-byte.
+  Note: bare function-name tokens (e.g. `call_user_func` without
+  parentheses) are not covered by escaping - on strict host WAFs the
+  plugin endpoints may still need a rule exclusion:
+  `SecRule REQUEST_URI "@beginsWith /e107_plugins/feedreader/" "id:900512,phase:1,pass,nolog,ctl:ruleRemoveTargetById=<id>;ARGS:item"`.
+
 ### 1.4.10 (2026-12-22)
 
 - **Fixed: a freshly starred article showed up without its star in

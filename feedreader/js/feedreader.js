@@ -485,7 +485,16 @@
       .replace(/</g, '\\u003C')
       .replace(/document\.(location|write|cookie)/g, 'document\\u002E$1')
       .replace(/\[code/g, '[\\u0063ode')
-      .replace(/\[\/code/g, '[\\/code');
+      .replace(/\[\/code/g, '[\\/code')
+      // v1.4.11: also escape '$' - third-party server WAFs (e.g. Comodo
+      // CWAF rule 211230 "PHP Injection Attack") match superglobals like
+      // $_GET/$_POST/$_SESSION in POST data; articles about security
+      // releases literally contain those strings. No literal '$' can
+      // survive, so no "$_..." pattern can match; json_decode restores
+      // the '$' byte-for-byte. (Bare function-name tokens without $ or
+      // parentheses are NOT covered - for strict host WAFs the endpoint
+      // needs a rule exclusion; see README.)
+      .replace(/\$/g, '\\u0024');
   }
 
   function toggleStar(id) {
